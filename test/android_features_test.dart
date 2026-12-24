@@ -54,10 +54,6 @@ void main() {
         throwsUnsupportedError,
       );
       await expectLater(
-        EdgeAgent(instructions: 'help').run('a'),
-        throwsUnsupportedError,
-      );
-      await expectLater(
         const EdgeAppFunctions().discover(),
         throwsUnsupportedError,
       );
@@ -148,7 +144,7 @@ void main() {
       final pending = expectLater(agent.run('start'), throwsStateError);
       await agent.stop();
       await pending;
-      expect(agent.saveConversation(), isNull);
+      await expectLater(agent.saveConversation(), throwsStateError);
     },
   );
 
@@ -212,11 +208,11 @@ void main() {
       appFunctions: ['getLocalDate'],
     );
     expect(await agent.run('hello'), 'done');
-    final snapshot = agent.saveConversation()!;
+    final snapshot = await agent.saveConversation();
     await agent.run('next');
-    agent.resetConversation();
+    await agent.resetConversation();
     await agent.run('new');
-    agent.restoreConversation(snapshot);
+    await agent.restoreConversation(snapshot);
     await agent.run('restored');
     expect(seen, [null, 'state', null, 'state']);
   });

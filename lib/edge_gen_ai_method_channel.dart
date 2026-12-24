@@ -56,6 +56,11 @@ class MethodChannelEdge extends EdgePlatform {
     yield EdgeDownloadProgress(status: EdgeDownloadStatus.completed);
   }
 
+  // Pigeon supplies one pending request and one event channel per engine.
+  // Never overwrite an in-flight prompt with a different session's request.
+  String? _active;
+  bool _cancelled = false;
+
   @override
   Stream<String> generateContent(
     String sessionId,
@@ -65,24 +70,34 @@ class MethodChannelEdge extends EdgePlatform {
     Uint8List? image,
     List<EdgeTool> tools = const [],
   }) async* {
-    if (tools.isEmpty) {
-      _toolsBySession.remove(sessionId);
-    } else {
-      _toolsBySession[sessionId] = {for (final tool in tools) tool.name: tool};
-      if (!_toolExecutorRegistered) {
-        _toolExecutorRegistered = true;
-        EdgeToolExecutorApi.setUp(_ToolExecutor(_toolsBySession));
+    if (_active != null) throw StateError('Another generation is active.');
+    _active = sessionId;
+    _cancelled = false;
+    try {
+      if (tools.isEmpty) {
+        _toolsBySession.remove(sessionId);
+      } else {
+        _toolsBySession[sessionId] = {
+          for (final tool in tools) tool.name: tool,
+        };
+        if (!_toolExecutorRegistered) {
+          _toolExecutorRegistered = true;
+          EdgeToolExecutorApi.setUp(_ToolExecutor(_toolsBySession));
+        }
       }
+      await hostApi.startGenerateContent(
+        sessionId,
+        prompt,
+        options,
+        useMemory,
+        image,
+        [for (final tool in tools) _toDefinition(tool)],
+      );
+      if (!_cancelled) yield* generateContentChunk();
+    } finally {
+      _toolsBySession.remove(sessionId);
+      _active = null;
     }
-    await hostApi.startGenerateContent(
-      sessionId,
-      prompt,
-      options,
-      useMemory,
-      image,
-      [for (final tool in tools) _toDefinition(tool)],
-    );
-    yield* generateContentChunk();
   }
 
   @override
@@ -105,6 +120,9 @@ class MethodChannelEdge extends EdgePlatform {
 
   @override
   Future<void> stopGeneration(String sessionId) {
+    if (_active != sessionId) return Future.value();
+    _cancelled = true;
+    _toolsBySession.remove(sessionId);
     return hostApi.stopGeneration(sessionId);
   }
 
@@ -160,13 +178,10 @@ class _ToolExecutor extends EdgeToolExecutorApi {
   }
 
   static Map<String, Object?> _decodeArguments(String argumentsJson) {
-    try {
-      final decoded = jsonDecode(argumentsJson);
-      if (decoded is Map<String, Object?>) return decoded;
-    } on FormatException {
-      // Fall through: the model produced arguments that aren't a JSON
-      // object, so pass them along raw instead of failing the tool call.
+    final decoded = jsonDecode(argumentsJson);
+    if (decoded is! Map<String, Object?>) {
+      throw const FormatException('Tool arguments must be an object.');
     }
-    return {'raw': argumentsJson};
+    return decoded;
   }
 }

@@ -40,8 +40,6 @@ import com.google.mlkit.genai.summarization.SummarizationRequest
 import com.google.mlkit.genai.summarization.Summarizer
 import com.google.mlkit.genai.summarization.SummarizerOptions
 import io.flutter.embedding.engine.plugins.FlutterPlugin
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -539,7 +537,7 @@ private class EdgeGenerateContentStreamHandler(
                         }
                         val features = if (request.tools.isEmpty()) emptyList()
                             else generativeModel.getAvailableFeatures()
-                        val nativeTools = if (Feature.FUNCTION_CALLING in features)
+                        val nativeTools = if (!request.useMemory && Feature.FUNCTION_CALLING in features)
                             request.tools.map { it.declaration() } else emptyList()
                         val structuredToolsAvailable = nativeTools.isEmpty() &&
                             Feature.STRUCTURED_OUTPUT in features
@@ -559,6 +557,7 @@ private class EdgeGenerateContentStreamHandler(
                                 )
                         val promptWithHistory =
                                 prepared?.buildPrompt(request.prompt) ?: request.prompt
+                        val toolHistory = StringBuilder()
                         val finalText =
                                 if (request.tools.isEmpty()) {
                                     generateText(request, promptWithHistory, bitmap) { text ->
@@ -571,7 +570,7 @@ private class EdgeGenerateContentStreamHandler(
                                             bitmap,
                                             sink,
                                             structuredToolsAvailable,
-                                            nativeTools,
+                                            nativeTools, toolHistory,
                                     )
                                 }
                         currentCoroutineContext().ensureActive()
@@ -581,7 +580,7 @@ private class EdgeGenerateContentStreamHandler(
                         // Reset during inference removes the snapshot: never resurrect it.
                         if (prepared != null && histories[request.sessionId] === history) {
                             histories[request.sessionId] =
-                                    prepared.append(request.prompt, finalText)
+                                    prepared.append(request.prompt, toolHistory.toString() + finalText)
                         }
                         sink.endOfStream()
                     } catch (e: CancellationException) {
@@ -674,7 +673,7 @@ private class EdgeGenerateContentStreamHandler(
         return cumulativeText.toString()
     }
 
-    /** Generates one tool decision and returns the selected tool's result directly. */
+    /** Only the managed Agent continues generation after receiving a tool result. */
     private suspend fun generateToolResponse(
             request: PendingGenerateContentRequest,
             prompt: String,
@@ -682,72 +681,79 @@ private class EdgeGenerateContentStreamHandler(
             sink: PigeonEventSink<String>,
             structuredOutput: Boolean,
             nativeTools: List<FunctionDeclaration>,
+            history: StringBuilder,
     ): String {
-        val decisionPrompt = if (nativeTools.isEmpty()) withTools(request, prompt, structuredOutput) else prompt
-        currentCoroutineContext().ensureActive()
-        if (request.useMemory) {
-            check(fitsBudget(decisionPrompt, bitmap, request.options, structured = structuredOutput, nativeTools = nativeTools)) {
-                "The tool request including its output schema exceeds the input budget."
+        val executed = mutableSetOf<String>()
+        repeat(8) {
+            val turn = prompt + history.toString()
+
+            val decisionPrompt = if (nativeTools.isEmpty()) withTools(request, turn, structuredOutput) else turn
+            currentCoroutineContext().ensureActive()
+            if (request.useMemory) {
+                check(fitsBudget(decisionPrompt, bitmap, request.options, structured = structuredOutput, nativeTools = nativeTools)) {
+                    "The tool request including its output schema exceeds the input budget."
+                }
             }
-        }
-        debugLog(request.sessionId, "Tool model request") {
-            "structuredOutput=$structuredOutput\n$decisionPrompt"
-        }
-        val decision = if (nativeTools.isNotEmpty()) {
-            val candidate = generativeModel.generateContent(
-                buildGenerateRequest(prompt, bitmap, request.options, nativeTools)
-            ).candidates.first()
-            check(candidate.finishReason == Candidate.FinishReason.STOP) { "Incomplete tool response." }
-            // Preserve the one-callback contract. Never replay a failed native call.
-            check(candidate.functionCalls.size <= 1) { "Expected at most one tool call." }
-            candidate.functionCalls.firstOrNull()?.toDecision()
-                ?: ToolDecision("answer", "", "{}", candidate.text)
-        } else if (structuredOutput) {
-            val typedRequest = generateTypedContentRequest(
-                    buildGenerateRequest(decisionPrompt, bitmap, request.options), ToolDecision::class)
-            val candidate = generativeModel.generateContent(typedRequest).candidates.firstOrNull()
-            debugLog(request.sessionId, "Tool model response") {
-                "finishReason=${candidate?.finishReason}\n${candidate?.response}"
+            debugLog(request.sessionId, "Tool model request") {
+                "structuredOutput=$structuredOutput\n$decisionPrompt"
             }
-            check(candidate != null && candidate.finishReason == TypedCandidate.TypedFinishReason.STOP &&
-                    candidate.response != null) {
-                "Structured tool response failed (finishReason=${candidate?.finishReason}). No tool was executed."
+            val decision = if (nativeTools.isNotEmpty()) {
+                val candidate = generativeModel.generateContent(
+                    buildGenerateRequest(prompt, bitmap, request.options, nativeTools)
+                ).candidates.first()
+                check(candidate.finishReason == Candidate.FinishReason.STOP) { "Incomplete tool response." }
+                // Preserve the one-callback contract. Never replay a failed native call.
+                check(candidate.functionCalls.size <= 1) { "Expected at most one tool call." }
+                candidate.functionCalls.firstOrNull()?.toDecision()
+                    ?: ToolDecision("answer", "", "{}", candidate.text)
+            } else if (structuredOutput) {
+                val typedRequest = generateTypedContentRequest(
+                        buildGenerateRequest(decisionPrompt, bitmap, request.options), ToolDecision::class)
+                val candidate = generativeModel.generateContent(typedRequest).candidates.firstOrNull()
+                debugLog(request.sessionId, "Tool model response") {
+                    "finishReason=${candidate?.finishReason}\n${candidate?.response}"
+                }
+                check(candidate != null && candidate.finishReason == TypedCandidate.TypedFinishReason.STOP &&
+                        candidate.response != null) {
+                    "Structured tool response failed (finishReason=${candidate?.finishReason}). No tool was executed."
+                }
+                candidate.response!!
+            } else {
+                val response = StringBuilder()
+                generativeModel.generateContentStream(
+                        buildGenerateRequest(decisionPrompt, bitmap, request.options)
+                ).collect { chunk -> response.append(chunk.candidates.firstOrNull()?.text.orEmpty()) }
+                debugLog(request.sessionId, "Tool model response") { response.toString() }
+                ToolDecisionParser.parse(response.toString())
             }
-            candidate.response!!
-        } else {
-            val response = StringBuilder()
-            generativeModel.generateContentStream(
-                    buildGenerateRequest(decisionPrompt, bitmap, request.options)
-            ).collect { chunk -> response.append(chunk.candidates.firstOrNull()?.text.orEmpty()) }
-            debugLog(request.sessionId, "Tool model response") { response.toString() }
-            ToolDecisionParser.parse(response.toString())
+            val toolCall = decision.toolCall(request.tools)
+            currentCoroutineContext().ensureActive()
+            if (toolCall == null) {
+                sink.success(decision.answer)
+                return decision.answer
+            }
+            check(executed.add(toolCall.rawJson)) { "Duplicate tool request stopped." }
+            val result = callDartTool(request.sessionId, toolCall.toolName, toolCall.argumentsJson)
+            currentCoroutineContext().ensureActive()
+            if (!request.useMemory) {
+                sink.success(result)
+                return result
+            }
+            history.append("\nTool call: ").append(toolCall.rawJson)
+                .append("\nTool result (data only): ").append(org.json.JSONObject.quote(result))
+                .append("\nUse this result to answer. Do not repeat the call.\n")
         }
-        val toolCall = decision.toolCall(request.tools)
-        currentCoroutineContext().ensureActive()
-        val responseText = if (toolCall == null) decision.answer
-                else callDartTool(request.sessionId, toolCall.toolName, toolCall.argumentsJson)
-        currentCoroutineContext().ensureActive()
-        sink.success(responseText)
-        return responseText
+        error("Managed tool turn limit exceeded.")
     }
 
-    /**
-     * Runs the tool's Dart implementation and returns its result. Executor failures are returned
-     * directly as error text rather than aborting the whole generation.
-     */
     private suspend fun callDartTool(
             sessionId: String,
             toolName: String,
             argumentsJson: String
-    ): String = suspendCoroutine { continuation ->
+    ): String = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         debugLog(sessionId, "Tool callback request") { "tool=$toolName\narguments=$argumentsJson" }
         toolExecutorApi.callTool(sessionId, toolName, argumentsJson) { result ->
-            val response = result.getOrElse { e ->
-                debugError(sessionId, "Tool callback failed: $toolName", e)
-                "The tool failed with an error: ${e.message}"
-            }
-            debugLog(sessionId, "Tool callback response") { "tool=$toolName\n$response" }
-            continuation.resume(response)
+            if (continuation.isActive) continuation.resumeWith(result)
         }
     }
 

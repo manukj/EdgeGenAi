@@ -1,9 +1,9 @@
+export 'edge_agent.dart';
 export 'src/capabilities.dart'
     show EdgeCapabilities, EdgeModelSetupError, EdgeCancelledError;
 export 'src/messages.g.dart' show EdgeDecisionResult, EdgeTranscript, EdgeWord;
 export 'edge_gen_ai_android_features.dart'
     show
-        EdgeAgent,
         EdgeAppFunctions,
         EdgeEmbedder,
         EdgeDecision,

@@ -125,6 +125,25 @@ void main() {
     messenger.setMockMessageHandler(eventChannel, (ByteData? message) async {
       final call = pigeonMethodCodec.decodeMethodCall(message);
       if (call.method == 'listen') {
+        // ...and a platform-side tool call reaches the Dart executor.
+        final replyCompleter = Completer<ByteData?>();
+        await messenger.handlePlatformMessage(
+          toolChannel,
+          EdgeToolExecutorApi.pigeonChannelCodec.encodeMessage(<Object?>[
+            'a-session-id',
+            'get_weather',
+            '{"city": "Oslo"}',
+          ]),
+          replyCompleter.complete,
+        );
+        final reply = await replyCompleter.future;
+        final decodedReply =
+            EdgeToolExecutorApi.pigeonChannelCodec.decodeMessage(reply)
+                as List<Object?>;
+
+        expect(decodedReply, ['sunny']);
+        expect(receivedArguments, {'city': 'Oslo'});
+
         final envelope = pigeonMethodCodec.encodeSuccessEnvelope('an answer');
         await messenger.handlePlatformMessage(eventChannel, envelope, (_) {});
         // A null message closes the event stream.
@@ -147,25 +166,6 @@ void main() {
       },
       'required': ['city'],
     });
-
-    // ...and a platform-side tool call reaches the Dart executor.
-    final replyCompleter = Completer<ByteData?>();
-    await messenger.handlePlatformMessage(
-      toolChannel,
-      EdgeToolExecutorApi.pigeonChannelCodec.encodeMessage(<Object?>[
-        'a-session-id',
-        'get_weather',
-        '{"city": "Oslo"}',
-      ]),
-      replyCompleter.complete,
-    );
-    final reply = await replyCompleter.future;
-    final decodedReply =
-        EdgeToolExecutorApi.pigeonChannelCodec.decodeMessage(reply)
-            as List<Object?>;
-
-    expect(decodedReply, ['sunny']);
-    expect(receivedArguments, {'city': 'Oslo'});
 
     messenger.setMockMessageHandler(hostChannel, null);
     messenger.setMockMessageHandler(eventChannel, null);

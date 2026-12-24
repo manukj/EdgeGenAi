@@ -52,7 +52,8 @@ internal class AndroidFeatures(
                 val available = when (feature) {
                     EdgeFeature.SYSTEM_INSTRUCTIONS -> Feature.SYSTEM_PROMPT in features
                     EdgeFeature.THINKING_MODE -> Feature.THINKING_MODE in features
-                    EdgeFeature.NATIVE_FUNCTION_CALLING, EdgeFeature.AGENT ->
+                    EdgeFeature.AGENT -> true
+                    EdgeFeature.NATIVE_FUNCTION_CALLING ->
                         Feature.FUNCTION_CALLING in features
                     EdgeFeature.APP_FUNCTIONS ->
                         Feature.FUNCTION_CALLING in features && discover().isNotEmpty()

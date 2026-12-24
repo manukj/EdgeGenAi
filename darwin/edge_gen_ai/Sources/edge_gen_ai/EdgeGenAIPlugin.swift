@@ -143,7 +143,7 @@ public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeHostApi {
     #if canImport(FoundationModels)
       if #available(iOS 26.0, macOS 26.0, *) {
         switch feature {
-        case .prompt, .summarization, .proofreading, .rewriting, .systemInstructions,
+        case .agent, .prompt, .summarization, .proofreading, .rewriting, .systemInstructions,
           .nativeFunctionCalling:
           break
         case .imageDescription where supportsImageInput:

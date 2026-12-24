@@ -3,6 +3,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'weather_tool.dart';
+
 const deviceDemos = {
   EdgeFeature.agent: (title: 'Agent', icon: Icons.smart_toy_outlined),
   EdgeFeature.embeddings: (title: 'Embeddings', icon: Icons.search),
@@ -110,7 +112,7 @@ class _DeviceDemoState extends State<DeviceDemo>
   final selected = <String>{};
   List<String> functions = [];
   EdgeAgent? agent;
-  String? snapshot;
+  Uint8List? snapshot;
   String result = '';
   bool busy = false;
   (int, int)? range;
@@ -120,7 +122,7 @@ class _DeviceDemoState extends State<DeviceDemo>
 
   @override
   void dispose() {
-    agent?.stop();
+    agent?.dispose();
     speaker.stop();
     input.dispose();
     compare.dispose();
@@ -215,6 +217,7 @@ class _DeviceDemoState extends State<DeviceDemo>
   EdgeAgent get currentAgent => agent ??= EdgeAgent(
     instructions: 'Help the user plan their day. Use only approved tools.',
     appFunctions: selected.toList(),
+    tools: widget.canUseFunctions ? const [] : [weatherTool()],
   );
 
   Widget button(String label, Future<String> Function() action) => FilledButton(
@@ -274,6 +277,7 @@ class _DeviceDemoState extends State<DeviceDemo>
                       } else {
                         selected.remove(name);
                       }
+                      agent?.dispose();
                       agent = null;
                       snapshot = null;
                     }),
@@ -304,28 +308,22 @@ class _DeviceDemoState extends State<DeviceDemo>
                   onPressed: agent?.stop,
                   child: const Text('Stop'),
                 ),
-              if (!busy && agent?.saveConversation() != null) ...[
-                OutlinedButton(
-                  onPressed: () =>
-                      setState(() => snapshot = agent!.saveConversation()),
-                  child: const Text('Save'),
-                ),
-                OutlinedButton(
-                  onPressed: () => setState(() {
-                    agent = null;
-                    result = '';
-                  }),
-                  child: const Text('Reset'),
-                ),
+              if (agent?.backend != null) ...[
+                Text(currentAgent.backend!.name),
+                button('Save', () async {
+                  snapshot = await currentAgent.saveConversation();
+                  return 'Saved for this demo session.';
+                }),
+                button('Reset', () async {
+                  await currentAgent.resetConversation();
+                  return 'Conversation reset.';
+                }),
               ],
-              if (!busy && snapshot != null)
-                OutlinedButton(
-                  onPressed: () => setState(() {
-                    currentAgent.restoreConversation(snapshot!);
-                    result = 'Agent session restored';
-                  }),
-                  child: const Text('Restore'),
-                ),
+              if (snapshot != null)
+                button('Restore', () async {
+                  await currentAgent.restoreConversation(snapshot!);
+                  return 'Agent session restored';
+                }),
             ],
           ],
         ),

@@ -7,7 +7,6 @@ import 'messages.g.dart';
 extension EdgeCapabilities on EdgeFeature {
   bool get androidOnly => switch (this) {
     EdgeFeature.thinkingMode ||
-    EdgeFeature.agent ||
     EdgeFeature.appFunctions ||
     EdgeFeature.embeddings ||
     EdgeFeature.decisions ||

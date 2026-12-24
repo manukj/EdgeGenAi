@@ -34,12 +34,12 @@ void main() {
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
       expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('Agent'), findsOneWidget);
       expect(find.text('8192 tokens'), findsOneWidget);
       expect(find.byTooltip('Manage conversation'), findsOneWidget);
       for (final label in [
         'Thinking',
         'Describe image',
-        'Agent',
         'Read aloud',
         'Embeddings',
         'Decisions',
