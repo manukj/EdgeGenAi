@@ -164,16 +164,19 @@ internal class AndroidFeatures(
         scope.launchWithResult(callback) { discover().map { it.name } }
 
     override fun runAgent(sessionId: String, prompt: String, instructions: String,
-                          functionIds: List<String>, maxTurns: Long, compactAfterTurns: Long?,
+                          functionIds: List<String>, maxTurns: Long?, compactAfterTurns: Long?,
                           snapshot: String?, callback: (Result<EdgeAgentReply>) -> Unit) =
         scope.launchWithResult(callback) {
             check(sessionId !in jobs) { "Agent session is busy." }
             jobs[sessionId] = currentCoroutineContext()[Job]!!
             try {
-                require(maxTurns in 1..Int.MAX_VALUE.toLong())
                 val store = SnapshotStore(snapshot)
                 val builder = Agent.builder().setName("EdgeAgent").setInstructions(instructions)
-                    .setMaxTurns(maxTurns.toInt()).setSessionStore(store)
+                    .setSessionStore(store)
+                if (maxTurns != null) {
+                    require(maxTurns in 1..Int.MAX_VALUE.toLong())
+                    builder.setMaxTurns(maxTurns.toInt())
+                }
                 if (functionIds.isNotEmpty()) {
                     val available = discover()
                     val tools = functionIds.distinct().map { name ->

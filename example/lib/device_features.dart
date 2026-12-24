@@ -250,7 +250,7 @@ class _DeviceDemoState extends State<DeviceDemo>
 
   EdgeAgent get currentAgent => agent ??= EdgeAgent(
     instructions: 'Help the user plan their day. Use only approved tools.',
-    appFunctions: selected.toList(),
+    android: AndroidAgentOptions(appFunctions: selected.toList()),
     tools:
         defaultTargetPlatform == TargetPlatform.android && widget.nativeCalling
         ? const []

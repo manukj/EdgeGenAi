@@ -806,14 +806,8 @@ interface EdgeHostApi {
    * Stores the request for the next `generateContentChunk` event channel
    * subscription to use.
    *
-   * [sessionId] identifies the `EdgePrompt` instance making the call,
-   * so each instance gets its own isolated conversation when [useMemory]
-   * is true; when false, it's a stateless, one-off call that neither reads
-   * nor updates that instance's remembered conversation. [image] is an
-   * optional encoded image (for example PNG or JPEG bytes) sent to the
-   * model alongside [prompt]. [tools] describes the tools the model may
-   * call during generation; when it does, the platform side invokes the
-   * matching Dart executor through `EdgeToolExecutorApi.callTool`.
+   * Only Agent requests retain history. Prompt requests use a fresh context.
+   * [sessionId] scopes cancellation and tool callbacks to the caller.
    *
    * Event channels can't carry parameters, so callers must invoke this
    * immediately before listening to the `generateContentChunk` stream.
@@ -1286,7 +1280,7 @@ interface EdgeAndroidApi {
   fun speak(locale: String, text: String, requestId: Long, callback: (Result<Unit>) -> Unit)
   fun stopSpeech(requestId: Long)
   fun appFunctions(callback: (Result<List<String>>) -> Unit)
-  fun runAgent(sessionId: String, prompt: String, instructions: String, functionIds: List<String>, maxTurns: Long, compactAfterTurns: Long?, snapshot: String?, callback: (Result<EdgeAgentReply>) -> Unit)
+  fun runAgent(sessionId: String, prompt: String, instructions: String, functionIds: List<String>, maxTurns: Long?, compactAfterTurns: Long?, snapshot: String?, callback: (Result<EdgeAgentReply>) -> Unit)
   fun stopAgent(sessionId: String)
 
   companion object {
@@ -1514,7 +1508,7 @@ interface EdgeAndroidApi {
             val promptArg = args[1] as String
             val instructionsArg = args[2] as String
             val functionIdsArg = args[3] as List<String>
-            val maxTurnsArg = args[4] as Long
+            val maxTurnsArg = args[4] as Long?
             val compactAfterTurnsArg = args[5] as Long?
             val snapshotArg = args[6] as String?
             api.runAgent(sessionIdArg, promptArg, instructionsArg, functionIdsArg, maxTurnsArg, compactAfterTurnsArg, snapshotArg) { result: Result<EdgeAgentReply> ->

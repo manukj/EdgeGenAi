@@ -136,7 +136,9 @@ void main() {
       await expectLater(EdgeAgent().run('x'), throwsUnsupportedError);
       model.available = true;
       await expectLater(
-        EdgeAgent(appFunctions: ['private']).run('x'),
+        EdgeAgent(
+          android: AndroidAgentOptions(appFunctions: ['private']),
+        ).run('x'),
         throwsUnsupportedError,
       );
       expect(model.requests, isEmpty);
@@ -199,4 +201,13 @@ void main() {
       );
     },
   );
+
+  test('Apple ignores native Android options', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final agent = EdgeAgent(
+      android: AndroidAgentOptions(appFunctions: ['private'], maxTurns: 2),
+    );
+    expect(await agent.run('x'), '/x');
+    expect(agent.backend, EdgeAgentBackend.appleNative);
+  });
 }

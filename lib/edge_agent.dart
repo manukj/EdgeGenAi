@@ -43,16 +43,38 @@ class _NativeEvents extends EdgeAgentEvents {
       callbacks[requestId]?.call(cumulativeText);
 }
 
+/// Optional ML Kit AgentSession settings. Omitted values use SDK defaults.
+/// Apple ignores these settings. Managed Android rejects native-only settings.
+class AndroidAgentOptions {
+  AndroidAgentOptions({
+    this.maxTurns,
+    this.compactAfterTurns,
+    List<String> appFunctions = const [],
+  }) : appFunctions = List.unmodifiable(appFunctions) {
+    for (final value in [maxTurns, compactAfterTurns]) {
+      if (value != null && (value < 1 || value > 0x7fffffff)) {
+        throw RangeError.range(value, 1, 0x7fffffff);
+      }
+    }
+  }
+
+  /// Maximum execution steps in one native request.
+  final int? maxTurns;
+
+  /// Interval for ML Kit session compaction.
+  final int? compactAfterTurns;
+
+  /// Explicit allowlist of discoverable, automatically executable AppFunctions.
+  final List<String> appFunctions;
+}
+
 /// One conversation. Dispose when finished to release platform history.
 class EdgeAgent {
   EdgeAgent({
     this.instructions = '',
     List<EdgeTool> tools = const [],
-    List<String> appFunctions = const [],
-    this.maxTurns = 10,
-    this.compactAfterTurns,
-  }) : tools = List.unmodifiable(tools),
-       appFunctions = List.unmodifiable(appFunctions) {
+    this.android,
+  }) : tools = List.unmodifiable(tools) {
     if (tools.map((t) => t.name).toSet().length != tools.length) {
       throw ArgumentError('Tool names must be unique.');
     }
@@ -60,9 +82,7 @@ class EdgeAgent {
 
   final String instructions;
   final List<EdgeTool> tools;
-  final List<String> appFunctions;
-  final int maxTurns;
-  final int? compactAfterTurns;
+  final AndroidAgentOptions? android;
   static int _next = 0;
   final _id = 'agent-${_next++}';
   final _platform = EdgePlatform.instance;
@@ -89,9 +109,11 @@ class EdgeAgent {
       if (native == EdgeAvailability.available) {
         _backend = EdgeAgentBackend.androidNative;
       } else if (native == EdgeAvailability.unavailable) {
-        if (appFunctions.isNotEmpty || compactAfterTurns != null) {
+        if (android?.appFunctions.isNotEmpty == true ||
+            android?.compactAfterTurns != null ||
+            android?.maxTurns != null) {
           throw UnsupportedError(
-            'AppFunctions and scheduled compaction require native Android Agent support.',
+            'AndroidAgentOptions require native Android Agent support.',
           );
         }
         _backend = EdgeAgentBackend.androidManaged;
@@ -173,7 +195,10 @@ class EdgeAgent {
     void Function(String)? update,
   ) => _exclusive(() async {
     final native = backend == EdgeAgentBackend.androidNative;
-    final functions = {...appFunctions, for (final tool in tools) tool.name};
+    final functions = {
+      ...?android?.appFunctions,
+      for (final tool in tools) tool.name,
+    };
     if (native && functions.isNotEmpty) {
       await requireAvailable(EdgeFeature.appFunctions);
     }
@@ -197,8 +222,8 @@ class EdgeAgent {
           prompt,
           instructions,
           functions.toList(),
-          maxTurns,
-          compactAfterTurns,
+          android?.maxTurns,
+          android?.compactAfterTurns,
           _nativeSnapshot,
         );
         _checkStopped();

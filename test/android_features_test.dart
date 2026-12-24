@@ -201,11 +201,16 @@ void main() {
     mock('EdgeAndroidApi.runAgent', (args) {
       seen.add(args.last);
       expect(args[3], ['getLocalDate']);
+      expect(args.sublist(4, 6), [7, 3]);
       return EdgeAgentReply(text: 'done', snapshot: 'state');
     });
     final agent = EdgeAgent(
       instructions: 'help',
-      appFunctions: ['getLocalDate'],
+      android: AndroidAgentOptions(
+        appFunctions: ['getLocalDate'],
+        maxTurns: 7,
+        compactAfterTurns: 3,
+      ),
     );
     expect(await agent.run('hello'), 'done');
     final snapshot = await agent.saveConversation();
@@ -215,5 +220,15 @@ void main() {
     await agent.restoreConversation(snapshot);
     await agent.run('restored');
     expect(seen, [null, 'state', null, 'state']);
+  });
+
+  test('omitted settings preserve ML Kit defaults', () async {
+    mock('EdgeHostApi.checkAvailability', (_) => EdgeAvailability.available);
+    mock('EdgeAndroidApi.runAgent', (args) {
+      expect(args.sublist(3, 6), [[], null, null]);
+      return EdgeAgentReply(text: 'done', snapshot: 'state');
+    });
+    expect(await EdgeAgent().run('x'), 'done');
+    expect(() => AndroidAgentOptions(maxTurns: 0), throwsRangeError);
   });
 }
