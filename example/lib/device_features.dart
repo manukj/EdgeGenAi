@@ -3,7 +3,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'weather_tool.dart';
+import 'weather_tool.edge.dart';
 
 const deviceDemos = {
   EdgeFeature.embeddings: (title: 'Embeddings', icon: Icons.search),
@@ -253,8 +253,8 @@ class _DeviceDemoState extends State<DeviceDemo>
     android: AndroidAgentOptions(appFunctions: selected.toList()),
     tools:
         defaultTargetPlatform == TargetPlatform.android && widget.nativeCalling
-        ? const []
-        : [weatherTool()],
+        ? edgeTools.where((tool) => selected.contains(tool.name)).toList()
+        : edgeTools,
   );
 
   Widget button(String label, Future<String> Function() action) => FilledButton(

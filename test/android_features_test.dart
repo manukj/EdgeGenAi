@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:edge_gen_ai/edge_gen_ai.dart';
 import 'package:edge_gen_ai/src/messages.g.dart';
 import 'package:flutter/foundation.dart';
@@ -230,5 +231,52 @@ void main() {
     });
     expect(await EdgeAgent().run('x'), 'done');
     expect(() => AndroidAgentOptions(maxTurns: 0), throwsRangeError);
+  });
+
+  test('native AppFunction callbacks are scoped to one active turn', () async {
+    mock('EdgeHostApi.checkAvailability', (_) => EdgeAvailability.available);
+    const channel = '${prefix}EdgeAndroidApi.runAgent';
+    final codec = EdgeAndroidApi.pigeonChannelCodec;
+    var calls = 0;
+    messenger.setMockMessageHandler(channel, (message) async {
+      final args = codec.decodeMessage(message) as List;
+      final id = args.first;
+      expect(args[3], ['getWeather']);
+      final reply = Completer<ByteData?>();
+      await messenger.handlePlatformMessage(
+        '${prefix}EdgeToolExecutorApi.callTool.$id',
+        codec.encodeMessage([id, 'getWeather', '{"city":"London"}']),
+        reply.complete,
+      );
+      expect(codec.decodeMessage(await reply.future), ['London']);
+      await messenger.handlePlatformMessage(
+        '${prefix}EdgeAgentEvents.text',
+        codec.encodeMessage([id, 'Lon']),
+        (_) {},
+      );
+      return codec.encodeMessage([
+        EdgeAgentReply(text: 'London', snapshot: 'saved'),
+      ]);
+    });
+    addTearDown(() => messenger.setMockMessageHandler(channel, null));
+    final agent = EdgeAgent(
+      tools: [
+        EdgeTool(
+          name: 'getWeather',
+          description: 'weather',
+          onCall: (args) async {
+            calls++;
+            return args['city'] as String;
+          },
+        ),
+      ],
+    );
+    final events = await agent.runStream('weather').toList();
+    expect(events.whereType<EdgeAgentText>().map((e) => e.text), [
+      'Lon',
+      'London',
+    ]);
+    expect(events.last, isA<EdgeAgentCompleted>());
+    expect(calls, 1);
   });
 }

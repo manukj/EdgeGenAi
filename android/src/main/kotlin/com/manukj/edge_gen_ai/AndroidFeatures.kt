@@ -36,7 +36,15 @@ internal class AndroidFeatures(
     private val model: GenerativeModel,
     events: EdgeSpeechEvents,
     private val agentEvents: EdgeAgentEvents,
+    private val messenger: io.flutter.plugin.common.BinaryMessenger,
 ) : EdgeAndroidApi {
+    private var activeTurn: EdgeAppFunctionBridge.Turn? = null
+
+    fun detach() {
+        activeTurn?.let { EdgeAppFunctionBridge.detach(it) }
+        activeTurn = null
+    }
+
     private val speech = SpeechFeatures(events)
     private val jobs = mutableMapOf<String, Job>()
 
@@ -168,6 +176,12 @@ internal class AndroidFeatures(
                           snapshot: String?, callback: (Result<EdgeAgentReply>) -> Unit) =
         scope.launchWithResult(callback) {
             check(sessionId !in jobs) { "Agent session is busy." }
+            val turn = if (functionIds.isEmpty()) null
+                else EdgeAppFunctionBridge.turn(messenger, sessionId, functionIds)
+            if (turn != null) {
+                EdgeAppFunctionBridge.attach(turn)
+                activeTurn = turn
+            }
             jobs[sessionId] = currentCoroutineContext()[Job]!!
             try {
                 val store = SnapshotStore(snapshot)
@@ -202,6 +216,7 @@ internal class AndroidFeatures(
                     EdgeAgentReply(result.toString(), checkNotNull(store.value))
                 }
             } finally {
+                if (turn != null && activeTurn === turn) detach()
                 jobs.remove(sessionId)
             }
         }

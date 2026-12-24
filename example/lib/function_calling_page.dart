@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'tool_request.dart';
 
-import 'weather_tool.dart';
+import 'weather_tool.edge.dart';
 
 /// Demonstrates theme-changing tools with no, optional, and explicit arguments.
 class FunctionCallingPage extends StatefulWidget {
@@ -45,7 +45,7 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
 
   late final _prompt = ToolRequest(
     tools: [
-      weatherTool(),
+      edgeTools.singleWhere((tool) => tool.name == 'getWeather'),
       EdgeTool(
         name: 'toggle_theme',
         description: 'Toggles between the light and dark app themes.',

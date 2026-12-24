@@ -133,7 +133,7 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeHostApi {
         EdgeHostApi.setUp(flutterPluginBinding.binaryMessenger, this)
         androidFeatures = AndroidFeatures(context, scope, generativeModel,
             EdgeSpeechEvents(flutterPluginBinding.binaryMessenger),
-            EdgeAgentEvents(flutterPluginBinding.binaryMessenger))
+            EdgeAgentEvents(flutterPluginBinding.binaryMessenger), flutterPluginBinding.binaryMessenger)
         EdgeAndroidApi.setUp(flutterPluginBinding.binaryMessenger, androidFeatures)
         PromptDownloadProgressStreamHandler.register(
                 flutterPluginBinding.binaryMessenger,
@@ -291,6 +291,7 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeHostApi {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        androidFeatures.detach()
         scope.coroutineContext.cancelChildren()
         EdgeAndroidApi.setUp(binding.binaryMessenger, null)
         imageClient?.close()

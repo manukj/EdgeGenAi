@@ -8,6 +8,7 @@ import 'edge_gen_ai_platform_interface.dart';
 import 'edge_gen_ai_tool.dart';
 import 'src/capabilities.dart';
 import 'src/messages.g.dart';
+import 'src/session_tool_executor.dart';
 
 enum EdgeAgentBackend { androidNative, androidManaged, appleNative }
 
@@ -217,6 +218,14 @@ class EdgeAgent {
           EdgeAgentEvents.setUp(_events);
           _events.callbacks[request] = update;
         }
+        if (tools.isNotEmpty) {
+          EdgeToolExecutorApi.setUp(
+            SessionToolExecutor({
+              request: {for (final tool in tools) tool.name: tool},
+            }),
+            messageChannelSuffix: request,
+          );
+        }
         final reply = await _android.runAgent(
           request,
           prompt,
@@ -255,6 +264,9 @@ class EdgeAgent {
       _checkStopped();
       rethrow;
     } finally {
+      if (_nativeRequest != null && tools.isNotEmpty) {
+        EdgeToolExecutorApi.setUp(null, messageChannelSuffix: _nativeRequest!);
+      }
       _events.callbacks.remove(_nativeRequest);
       _nativeRequest = null;
       _generating = false;

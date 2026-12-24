@@ -22,3 +22,4 @@ export 'edge_gen_ai_rewriter.dart' show EdgeRewriter;
 export 'edge_gen_ai_summarizer.dart' show EdgeSummarizer;
 export 'edge_gen_ai_tool.dart'
     show EdgeTool, EdgeToolParameter, EdgeToolParameterType, EdgeToolSchema;
+export 'edge_function.dart';

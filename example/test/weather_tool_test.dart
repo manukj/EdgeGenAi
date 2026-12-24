@@ -1,84 +1,27 @@
-import 'dart:async';
-
-import 'package:edge_ai_example/weather_tool.dart';
-import 'package:flutter/services.dart';
+import 'package:edge_ai_example/weather_tool.edge.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final weather = edgeTools.singleWhere((t) => t.name == 'getWeather');
+  final date = edgeTools.singleWhere((t) => t.name == 'getLocalDate');
 
-  Future<List<Object?>> invoke(
-    String args, {
-    String name = 'getWeather',
-  }) async {
-    const codec = StandardMessageCodec();
-    final response = Completer<ByteData?>();
-    await messenger.handlePlatformMessage(
-      'dev.flutter.pigeon.edge_gen_ai.EdgeToolExecutorApi.callTool.demoWeather',
-      codec.encodeMessage(['demoWeather', name, args]),
-      response.complete,
+  test('generated registry routes both functions', () async {
+    expect(
+      await weather.onCall({'city': 'London'}),
+      'Demo weather in London: sunny, 21°C',
     );
-    return codec.decodeMessage(await response.future) as List<Object?>;
-  }
+    expect(await date.onCall({}), matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')));
+  });
 
-  tearDown(() => WeatherExecutor.register(null));
-
-  test(
-    'AppFunction and Swift tool share one Dart lookup per request',
-    () async {
-      final calls = <String>[];
-      final tool = weatherTool(
-        lookup: (city) async {
-          calls.add(city);
-          return getWeather(city);
-        },
-      );
-      WeatherExecutor.register(WeatherExecutor(tool));
-      expect(await invoke('{"city":"London"}'), [
-        'Demo weather in London: sunny, 21°C',
-      ]);
-      expect(calls, ['London']);
-      expect(
-        await tool.onCall({'city': 'Paris'}),
-        'Demo weather in Paris: sunny, 21°C',
-      );
-      expect(calls, ['London', 'Paris']);
-    },
-  );
-
-  test(
-    'rejects malformed calls and propagates a Dart failure without retry',
-    () async {
-      var calls = 0;
-      WeatherExecutor.register(
-        WeatherExecutor(
-          weatherTool(
-            lookup: (_) async {
-              calls++;
-              throw StateError('fixture failure');
-            },
-          ),
-        ),
-      );
-      for (final args in [
-        '{}',
-        '[]',
-        'bad',
-        '{"city":42}',
-        '{"city":" "}',
-        '{"city":"A","extra":1}',
-      ]) {
-        expect((await invoke(args)).first, 'error');
-      }
-      expect((await invoke('{"city":"Dublin"}', name: 'other')).first, 'error');
-      expect(calls, 0);
-      expect(
-        (await invoke('{"city":"Dublin"}'))[1],
-        contains('fixture failure'),
-      );
-      expect(calls, 1);
-    },
-  );
+  test('bad arguments and fixture exceptions fail', () async {
+    for (final args in <Map<String, Object?>>[
+      {},
+      {'city': 42},
+      {'city': '  '},
+      {'city': 'A', 'extra': 1},
+    ]) {
+      await expectLater(weather.onCall(args), throwsArgumentError);
+    }
+    await expectLater(date.onCall({'city': 'London'}), throwsArgumentError);
+  });
 }

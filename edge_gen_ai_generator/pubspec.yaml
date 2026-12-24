@@ -1,0 +1,13 @@
+name: edge_gen_ai_generator
+description: Generate Dart tool registries and app-private Android AppFunctions for the edge_gen_ai Flutter plugin.
+version: 1.0.0
+repository: https://github.com/manukj/EdgeAi
+environment:
+  sdk: ^3.11.1
+dependencies:
+  analyzer: ^13.0.0
+  path: ^1.9.0
+dev_dependencies:
+  test: ^1.26.0
+executables:
+  edge_gen_ai_generator:

@@ -10,11 +10,9 @@ import 'package:image_picker/image_picker.dart';
 import 'function_calling_page.dart';
 import 'examples_page.dart';
 import 'device_features.dart';
-import 'weather_tool.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  WeatherExecutor.register(WeatherExecutor(weatherTool()));
   runApp(const MyApp());
 }
 

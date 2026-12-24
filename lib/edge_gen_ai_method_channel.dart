@@ -5,17 +5,18 @@ import 'package:flutter/foundation.dart';
 import 'edge_gen_ai_platform_interface.dart';
 import 'edge_gen_ai_tool.dart';
 import 'src/messages.g.dart';
+import 'src/session_tool_executor.dart';
 
 class MethodChannelEdge extends EdgePlatform {
   @visibleForTesting
   final hostApi = EdgeHostApi();
 
   /// The tools registered by each `EdgePrompt` instance's latest
-  /// [generateContent] call, so [_ToolExecutor] can find the right Dart
+  /// [generateContent] call, so [SessionToolExecutor] can find the right Dart
   /// implementation when the platform side reports a tool call.
   final Map<String, Map<String, EdgeTool>> _toolsBySession = {};
 
-  /// Whether [_ToolExecutor] has been registered as the handler for
+  /// Whether [SessionToolExecutor] has been registered as the handler for
   /// platform-side tool calls. Registration happens lazily, on the first
   /// call that carries tools, because it needs the Flutter binding — which
   /// doesn't exist yet when this platform instance is created at static
@@ -82,7 +83,7 @@ class MethodChannelEdge extends EdgePlatform {
         };
         if (!_toolExecutorRegistered) {
           _toolExecutorRegistered = true;
-          EdgeToolExecutorApi.setUp(_ToolExecutor(_toolsBySession));
+          EdgeToolExecutorApi.setUp(SessionToolExecutor(_toolsBySession));
         }
       }
       await hostApi.startGenerateContent(
@@ -152,36 +153,5 @@ class MethodChannelEdge extends EdgePlatform {
       descriptionText: tool.description,
       parametersSchemaJson: jsonEncode(tool.argumentsJsonSchema()),
     );
-  }
-}
-
-/// Receives tool calls from the platform side and runs the matching Dart
-/// tool implementation.
-class _ToolExecutor extends EdgeToolExecutorApi {
-  _ToolExecutor(this._toolsBySession);
-
-  final Map<String, Map<String, EdgeTool>> _toolsBySession;
-
-  @override
-  Future<String> callTool(
-    String sessionId,
-    String toolName,
-    String argumentsJson,
-  ) async {
-    final tool = _toolsBySession[sessionId]?[toolName];
-    if (tool == null) {
-      throw ArgumentError(
-        'No tool named "$toolName" is registered for session "$sessionId".',
-      );
-    }
-    return tool.onCall(_decodeArguments(argumentsJson));
-  }
-
-  static Map<String, Object?> _decodeArguments(String argumentsJson) {
-    final decoded = jsonDecode(argumentsJson);
-    if (decoded is! Map<String, Object?>) {
-      throw const FormatException('Tool arguments must be an object.');
-    }
-    return decoded;
   }
 }
