@@ -132,7 +132,8 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeHostApi {
         pluginBinding = flutterPluginBinding
         EdgeHostApi.setUp(flutterPluginBinding.binaryMessenger, this)
         androidFeatures = AndroidFeatures(context, scope, generativeModel,
-            EdgeSpeechEvents(flutterPluginBinding.binaryMessenger))
+            EdgeSpeechEvents(flutterPluginBinding.binaryMessenger),
+            EdgeAgentEvents(flutterPluginBinding.binaryMessenger))
         EdgeAndroidApi.setUp(flutterPluginBinding.binaryMessenger, androidFeatures)
         PromptDownloadProgressStreamHandler.register(
                 flutterPluginBinding.binaryMessenger,

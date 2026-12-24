@@ -121,4 +121,61 @@ void main() {
       expect(model.requests, isEmpty);
     },
   );
+
+  test('cumulative text matches the only terminal answer', () async {
+    final agent = EdgeAgent();
+    final events = await agent.runStream('first').toList();
+    expect(events.whereType<EdgeAgentText>().last.text, '/first');
+    expect((events.last as EdgeAgentCompleted).text, '/first');
+    expect(events.where((e) => e is! EdgeAgentText), hasLength(1));
+    model.available = false;
+    final failure = await agent.runStream('x').single as EdgeAgentFailure;
+    expect(failure.error, isA<UnsupportedError>());
+  });
+
+  test('stop finishes an active stream with one cancellation', () async {
+    final agent = EdgeAgent();
+    final controller = model.responses = StreamController<String>();
+    final subscribed = Completer<void>();
+    controller.onListen = subscribed.complete;
+    final events = agent.runStream('go').toList();
+    await subscribed.future;
+    await expectLater(agent.run('busy'), throwsStateError);
+    await agent.stop();
+    expect((await events).single, isA<EdgeAgentCancelled>());
+    await agent.dispose();
+  });
+
+  test(
+    'snapshot survives recreation and rejects corruption and mismatches',
+    () async {
+      final a = EdgeAgent();
+      await a.run('London');
+      final saved = await a.saveConversation();
+      await a.dispose();
+      final b = EdgeAgent();
+      await b.restoreConversation(saved);
+      final corrupt = jsonDecode(utf8.decode(saved)) as Map;
+      corrupt['data'] = 'YWJj';
+      await expectLater(
+        b.restoreConversation(utf8.encode(jsonEncode(corrupt))),
+        throwsFormatException,
+      );
+      await expectLater(
+        b.restoreConversation(Uint8List(0)),
+        throwsFormatException,
+      );
+      expect(await b.run('where'), 'London/where');
+      model.native = true;
+      await expectLater(
+        EdgeAgent().restoreConversation(saved),
+        throwsFormatException,
+      );
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      await expectLater(
+        EdgeAgent().restoreConversation(saved),
+        throwsFormatException,
+      );
+    },
+  );
 }

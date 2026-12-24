@@ -35,6 +35,7 @@ internal class AndroidFeatures(
     private val scope: CoroutineScope,
     private val model: GenerativeModel,
     events: EdgeSpeechEvents,
+    private val agentEvents: EdgeAgentEvents,
 ) : EdgeAndroidApi {
     private val speech = SpeechFeatures(events)
     private val jobs = mutableMapOf<String, Job>()
@@ -191,7 +192,10 @@ internal class AndroidFeatures(
                     val session = runner.getOrCreateSession("conversation")
                     val input = com.google.mlkit.genai.prompt.Content.builder().text(prompt).build()
                     val result = StringBuilder()
-                    session.runAsync(input).textTokens().collect { result.append(it) }
+                    session.runAsync(input).textTokens().collect { token ->
+                        result.append(token)
+                        agentEvents.text(sessionId, result.toString()) { }
+                    }
                     EdgeAgentReply(result.toString(), checkNotNull(store.value))
                 }
             } finally {

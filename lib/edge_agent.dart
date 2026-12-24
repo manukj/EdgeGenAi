@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import 'edge_gen_ai_platform_interface.dart';
@@ -9,6 +10,38 @@ import 'src/capabilities.dart';
 import 'src/messages.g.dart';
 
 enum EdgeAgentBackend { androidNative, androidManaged, appleNative }
+
+sealed class EdgeAgentEvent {
+  const EdgeAgentEvent();
+}
+
+/// Cumulative text so far. Replace the previous display value on every update.
+final class EdgeAgentText extends EdgeAgentEvent {
+  const EdgeAgentText(this.text);
+  final String text;
+}
+
+final class EdgeAgentCompleted extends EdgeAgentEvent {
+  const EdgeAgentCompleted(this.text);
+  final String text;
+}
+
+final class EdgeAgentCancelled extends EdgeAgentEvent {
+  const EdgeAgentCancelled();
+}
+
+final class EdgeAgentFailure extends EdgeAgentEvent {
+  const EdgeAgentFailure(this.error, this.stackTrace);
+  final Object error;
+  final StackTrace stackTrace;
+}
+
+class _NativeEvents extends EdgeAgentEvents {
+  final callbacks = <String, void Function(String)>{};
+  @override
+  void text(String requestId, String cumulativeText) =>
+      callbacks[requestId]?.call(cumulativeText);
+}
 
 /// One conversation. Dispose when finished to release platform history.
 class EdgeAgent {
@@ -33,6 +66,8 @@ class EdgeAgent {
   static int _next = 0;
   final _id = 'agent-${_next++}';
   final _platform = EdgePlatform.instance;
+  static final _events = _NativeEvents();
+  String? _nativeRequest;
   final _android = EdgeAndroidApi();
   EdgeAgentBackend? _backend;
   String? _nativeSnapshot;
@@ -95,7 +130,48 @@ class EdgeAgent {
     if (_stopped || _disposed) throw EdgeCancelledError();
   }
 
-  Future<String> run(String prompt) => _exclusive(() async {
+  Future<String> run(String prompt) => _run(prompt, null);
+
+  /// Emits text updates followed by exactly one completed, cancelled or failure event.
+  Stream<EdgeAgentEvent> runStream(String prompt) {
+    late final StreamController<EdgeAgentEvent> output;
+    var finished = false;
+    Future<void> start() async {
+      String? last;
+      void update(String text) {
+        if (!_stopped && !finished && text != last) {
+          last = text;
+          output.add(EdgeAgentText(text));
+        }
+      }
+
+      try {
+        final answer = await _run(prompt, update);
+        update(answer);
+        output.add(EdgeAgentCompleted(answer));
+      } on EdgeCancelledError {
+        output.add(const EdgeAgentCancelled());
+      } catch (error, stack) {
+        output.add(EdgeAgentFailure(error, stack));
+      } finally {
+        finished = true;
+        await output.close();
+      }
+    }
+
+    output = StreamController(
+      onListen: start,
+      onCancel: () async {
+        if (!finished) await stop();
+      },
+    );
+    return output.stream;
+  }
+
+  Future<String> _run(
+    String prompt,
+    void Function(String)? update,
+  ) => _exclusive(() async {
     final native = backend == EdgeAgentBackend.androidNative;
     final functions = {...appFunctions, for (final tool in tools) tool.name};
     if (native && functions.isNotEmpty) {
@@ -110,8 +186,14 @@ class EdgeAgent {
     _generating = true;
     try {
       if (native) {
+        // Separate IDs prevent a delayed native event reaching a later turn.
+        final request = _nativeRequest = 'turn-${_next++}';
+        if (update != null) {
+          EdgeAgentEvents.setUp(_events);
+          _events.callbacks[request] = update;
+        }
         final reply = await _android.runAgent(
-          _id,
+          request,
           prompt,
           instructions,
           functions.toList(),
@@ -140,6 +222,7 @@ class EdgeAgent {
       await for (final chunk in stream) {
         _checkStopped();
         text = chunk;
+        update?.call(chunk);
       }
       _checkStopped();
       return text;
@@ -147,6 +230,8 @@ class EdgeAgent {
       _checkStopped();
       rethrow;
     } finally {
+      _events.callbacks.remove(_nativeRequest);
+      _nativeRequest = null;
       _generating = false;
     }
   });
@@ -156,7 +241,7 @@ class EdgeAgent {
     _stopped = true;
     if (!_generating) return;
     if (backend == EdgeAgentBackend.androidNative) {
-      await _android.stopAgent(_id);
+      await _android.stopAgent(_nativeRequest!);
     } else {
       await _platform.stopGeneration(_id);
     }
@@ -193,6 +278,7 @@ class EdgeAgent {
         'backend': backend!.name,
         'platform': defaultTargetPlatform.name,
         'data': base64Encode(bytes),
+        'checksum': sha256.convert(bytes).toString(),
       }),
     );
   });
@@ -207,7 +293,10 @@ class EdgeAgent {
       throw const FormatException('Incompatible conversation snapshot.');
     }
     final bytes = base64Decode(saved['data'] as String);
-    if (bytes.isEmpty) throw const FormatException('Empty conversation.');
+    if (bytes.isEmpty ||
+        saved['checksum'] != sha256.convert(bytes).toString()) {
+      throw const FormatException('Damaged conversation snapshot.');
+    }
     if (backend == EdgeAgentBackend.androidNative) {
       _nativeSnapshot = utf8.decode(bytes);
     } else {

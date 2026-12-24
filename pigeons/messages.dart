@@ -359,3 +359,8 @@ abstract class EdgeAndroidApi {
 abstract class EdgeSpeechEvents {
   void wordStarted(int requestId, int start, int end);
 }
+
+@FlutterApi()
+abstract class EdgeAgentEvents {
+  void text(String requestId, String cumulativeText);
+}
