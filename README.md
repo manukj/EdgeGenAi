@@ -20,6 +20,17 @@ Your own tool callbacks and Android AppFunctions control what data they access o
 - The example's optional Jetpack AppFunctions service uses compile SDK 37,
   Android Gradle Plugin 9.1.1 and Gradle 9.3.1. Only native Android Agent tools need a service.
 
+## Choose Prompt or Agent
+
+| Task | `EdgePrompt` | `EdgeAgent` |
+| --- | --- | --- |
+| Send input | `generateContent()` streams cumulative text | `run()` returns the answer, `runStream()` emits typed events |
+| Set instructions | `systemInstructions` where supported | `instructions` for the conversation |
+| Use tools | Native one-shot calls | Native or managed calls, depending on the backend |
+| Stop generation | `stop()` | `stop()` |
+| Start fresh | Every call starts fresh, even on the same instance | `resetConversation()` |
+| Resume after restart | No history | Save and restore snapshot bytes in your app |
+
 ## Migrate to 1.0.0
 
 Keep `import 'package:edge_gen_ai/edge_gen_ai.dart';`. Rename public
@@ -88,12 +99,14 @@ only. Android Prompt returns the selected tool's result directly.
 
 ```dart
 final agent = EdgeAgent();
+var completed = false;
 try {
   await for (final event in agent.runStream('Remember the code word orchid.')) {
     switch (event) {
       case EdgeAgentText(:final text):
         print(text); // Cumulative. Replace the displayed answer.
       case EdgeAgentCompleted(:final text):
+        completed = true;
         print('Final answer: $text');
       case EdgeAgentCancelled():
         print('Stopped');
@@ -101,10 +114,11 @@ try {
         print(error);
     }
   }
-  // After a successful turn, the app can persist these bytes.
-  final bytes = await agent.saveConversation();
-  await agent.resetConversation();
-  await agent.restoreConversation(bytes);
+  if (completed) {
+    final bytes = await agent.saveConversation();
+    await agent.resetConversation();
+    await agent.restoreConversation(bytes);
+  }
 } finally {
   await agent.dispose();
 }
@@ -124,6 +138,22 @@ copy to app support storage. **Reset** clears the live conversation.
 **Restore** works after restart. **Delete saved copy** removes the saved file.
 Manual compaction is available on managed Android and Apple. Native Android
 uses SDK compaction.
+
+### Native Android options
+
+Use `AndroidAgentOptions` when the device supports native function calling.
+Only allow functions you have discovered and approved for automatic execution.
+
+```dart
+final agent = EdgeAgent(
+  instructions: 'Help me plan my day.',
+  android: AndroidAgentOptions(
+    maxTurns: 10,
+    compactAfterTurns: 20,
+    appFunctions: ['getAppointments'],
+  ),
+);
+```
 
 ### Shared tools
 

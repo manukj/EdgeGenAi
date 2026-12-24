@@ -5,11 +5,10 @@
 - Select a native Android, managed Android or Apple backend at runtime. Expose `backend`, typed stream events, cancellation, reset, disposal and app-managed snapshot bytes.
 - Group native Android settings in `AndroidAgentOptions`. Distinguish unsupported features from `EdgeModelSetupError`.
 - Add `@EdgeFunction` and a separate `edge_gen_ai_generator` package for shared Dart tools and private Android AppFunctions.
-
-
-- Add system instructions, context size, conversation snapshots and manual history compaction on Android, iOS and macOS.
+- Add system instructions and context size. Support manual history compaction on managed Android and Apple, with SDK-managed compaction on native Android.
 - Upgrade Android to Kotlin 2.3.21, ML Kit Prompt and Schema 1.0.0 and Image Description beta2.
-- Prefer native Android function calls where available and preserve validated fallbacks.
+- Keep one-shot native tools on Prompt. On Android devices without native calling, Agent validates structured or JSON tool requests before invoking Dart.
+- Split the example into Prompt and Agent tabs. Show the active backend and support saving and restoring conversations across app restarts.
 - Add Android thinking, agents, optional AppFunctions, embeddings, decisions, speech recognition, speech translation and read-aloud word ranges.
 - Check device capabilities before showing example controls. Android-only features use the same Flutter import and report unavailable on Apple devices.
 

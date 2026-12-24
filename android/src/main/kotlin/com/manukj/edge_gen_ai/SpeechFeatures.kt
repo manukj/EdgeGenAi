@@ -50,7 +50,9 @@ internal class SpeechFeatures(private val events: EdgeSpeechEvents) {
         }
         EdgeFeature.TEXT_TO_SPEECH -> synthesizer(locale).use {
             val voice = it.voice(locale) ?: return@use FeatureStatus.UNAVAILABLE
-            if (download) it.download(voice).awaitDownload()
+            val status = it.checkStatus(voice).status
+            if (!download || status != FeatureStatus.DOWNLOADABLE) return@use status
+            it.download(voice).awaitDownload()
             it.checkStatus(voice).status
         }
         else -> error("Expected a speech feature.")

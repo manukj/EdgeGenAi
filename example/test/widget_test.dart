@@ -2,12 +2,19 @@ import 'dart:typed_data';
 
 import 'package:edge_ai_example/function_calling_page.dart';
 import 'package:edge_ai_example/main.dart';
+import 'package:edge_ai_example/device_features.dart';
 import 'package:edge_gen_ai/edge_gen_ai.dart';
 import 'package:edge_gen_ai/edge_gen_ai_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Features extends EdgePlatform {
+  bool failVoice = false;
+  @override
+  Stream<EdgeDownloadProgress> downloadModel(EdgeFeature feature) async* {
+    throw Exception('END_REASON_DOWNLOAD_ERROR Stacktrace: native details');
+  }
+
   final hidden = <EdgeFeature>{};
   final toolCalls = <String>[];
 
@@ -35,7 +42,9 @@ class _Features extends EdgePlatform {
 
   @override
   Future<EdgeAvailability> checkAvailability(EdgeFeature feature) async =>
-      hidden.contains(feature)
+      failVoice && feature == EdgeFeature.textToSpeech
+      ? EdgeAvailability.downloadable
+      : hidden.contains(feature)
       ? EdgeAvailability.unavailable
       : EdgeAvailability.available;
 
@@ -51,6 +60,30 @@ void main() {
     EdgePlatform.instance = platform;
   });
   tearDown(() => EdgePlatform.instance = original);
+
+  testWidgets(
+    'voice download failure offers retry without native stack trace',
+    (tester) async {
+      platform.failVoice = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ModelSetup(
+              feature: EdgeFeature.textToSpeech,
+              status: EdgeAvailability.downloadable,
+              onRefresh: () async {},
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Download model'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('English (US)'), findsOneWidget);
+      expect(find.textContaining('Stacktrace'), findsNothing);
+      expect(find.text('Retry download'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets(
     'Apple only shows common features and hides unavailable image controls',

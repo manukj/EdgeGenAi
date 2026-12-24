@@ -48,6 +48,7 @@ class _ModelSetupState extends State<ModelSetup> {
   Future<void> download() async {
     setState(() {
       busy = true;
+      bytes = null;
       error = null;
     });
     try {
@@ -60,7 +61,15 @@ class _ModelSetupState extends State<ModelSetup> {
       }
       if (mounted) await widget.onRefresh();
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (kDebugMode)
+        debugPrint('[EdgeAI] ${widget.feature.name} setup failed: $e');
+      if (mounted) {
+        setState(() {
+          error = widget.feature == EdgeFeature.textToSpeech
+              ? 'Could not download the English (US) voice. Check your connection and update Speech Recognition & Synthesis by Google, then retry.'
+              : 'Model setup failed. Check your connection and retry.';
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -72,22 +81,35 @@ class _ModelSetupState extends State<ModelSetup> {
         widget.status == EdgeAvailability.downloadable &&
         defaultTargetPlatform == TargetPlatform.android;
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (canDownload)
-            FilledButton.icon(
-              onPressed: busy ? null : download,
-              icon: const Icon(Icons.cloud_download_outlined),
-              label: Text(busy ? 'Downloading…' : 'Download model'),
-            )
-          else
-            const Text(
-              'Model not ready. Check your device settings and refresh.',
-            ),
-          if (busy && bytes != null) Text('$bytes bytes downloaded'),
-          if (error != null) Text(error!),
-        ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (canDownload)
+              FilledButton.icon(
+                onPressed: busy ? null : download,
+                icon: const Icon(Icons.cloud_download_outlined),
+                label: Text(
+                  busy
+                      ? 'Downloading…'
+                      : error == null
+                      ? 'Download model'
+                      : 'Retry download',
+                ),
+              )
+            else
+              const Text(
+                'Model not ready. Check your device settings and refresh.',
+              ),
+            if (busy && bytes != null) Text('$bytes bytes downloaded'),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(error!, textAlign: TextAlign.center),
+              ),
+          ],
+        ),
       ),
     );
   }
