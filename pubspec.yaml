@@ -1,6 +1,6 @@
 name: edge_gen_ai
 description: "On-device generative AI with Apple's Foundation Models (iOS/macOS) and Gemini Nano via ML Kit GenAI (Android)."
-version: 0.4.0
+version: 1.0.0
 homepage: https://github.com/manukj/EdgeAi
 repository: https://github.com/manukj/EdgeAi
 

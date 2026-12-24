@@ -159,6 +159,7 @@ class EdgeAgent {
   Stream<EdgeAgentEvent> runStream(String prompt) {
     late final StreamController<EdgeAgentEvent> output;
     var finished = false;
+    Completer<void>? owner;
     Future<void> start() async {
       String? last;
       void update(String text) {
@@ -169,7 +170,10 @@ class EdgeAgent {
       }
 
       try {
-        final answer = await _run(prompt, update);
+        final idle = _pending == null;
+        final response = _run(prompt, update);
+        if (idle) owner = _pending;
+        final answer = await response;
         update(answer);
         output.add(EdgeAgentCompleted(answer));
       } on EdgeCancelledError {
@@ -185,7 +189,7 @@ class EdgeAgent {
     output = StreamController(
       onListen: start,
       onCancel: () async {
-        if (!finished) await stop();
+        if (!finished && owner != null && owner == _pending) await stop();
       },
     );
     return output.stream;
@@ -278,6 +282,9 @@ class EdgeAgent {
     _stopped = true;
     if (!_generating) return;
     if (backend == EdgeAgentBackend.androidNative) {
+      if (tools.isNotEmpty) {
+        EdgeToolExecutorApi.setUp(null, messageChannelSuffix: _nativeRequest!);
+      }
       await _android.stopAgent(_nativeRequest!);
     } else {
       await _platform.stopGeneration(_id);

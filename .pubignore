@@ -1,5 +1,6 @@
 plan.md
 graphify-out/
 build/
-
-/edge_gen_ai_generator/
+*.iml
+*.bak
+output/

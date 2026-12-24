@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:edge_ai_example/function_calling_page.dart';
 import 'package:edge_ai_example/main.dart';
 import 'package:edge_gen_ai/edge_gen_ai.dart';
@@ -7,6 +9,29 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _Features extends EdgePlatform {
   final hidden = <EdgeFeature>{};
+  final toolCalls = <String>[];
+
+  @override
+  Future<void> resetConversation(String sessionId) async {}
+
+  @override
+  Stream<String> generateContent(
+    String sessionId,
+    String prompt, {
+    EdgeGenerationOptions? options,
+    bool useMemory = false,
+    Uint8List? image,
+    List<EdgeTool> tools = const [],
+  }) async* {
+    expect(useMemory, isTrue);
+    if (tools.isEmpty) {
+      yield 'Plain chat';
+      return;
+    }
+    final tool = tools.singleWhere((t) => t.name == 'getWeather');
+    toolCalls.add(tool.name);
+    yield await tool.onCall({'city': 'London'});
+  }
 
   @override
   Future<EdgeAvailability> checkAvailability(EdgeFeature feature) async =>
@@ -83,6 +108,23 @@ void main() {
       expect(find.text('Backend: androidManaged'), findsOneWidget);
       expect(find.text('List AppFunctions'), findsNothing);
       expect(find.text('Run agent'), findsOneWidget);
+      await tester.tap(find.text('Run agent'));
+      await tester.pumpAndSettle();
+      expect(platform.toolCalls, ['getWeather']);
+      expect(find.textContaining('21°C'), findsOneWidget);
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('21°C'), findsNothing);
+      await tester.tap(find.text('Weather and date tools'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).hitTestable().first,
+        'Hello',
+      );
+      await tester.tap(find.text('Run agent'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Plain chat'), findsOneWidget);
+      expect(platform.toolCalls, ['getWeather']);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );

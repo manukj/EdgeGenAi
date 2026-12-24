@@ -87,10 +87,10 @@ class _MyAppState extends State<MyApp> {
             }.contains(feature);
         try {
           final status = await feature.checkAvailability();
-          if (trace) debugPrint('[EGA-01] ${feature.name}: ${status.name}');
+          if (trace) debugPrint('[EdgeAI] ${feature.name}: ${status.name}');
           return MapEntry(feature, status);
         } on Exception catch (error) {
-          if (trace) debugPrint('[EGA-01] ${feature.name} failed: $error');
+          if (trace) debugPrint('[EdgeAI] ${feature.name} failed: $error');
           return MapEntry(feature, EdgeAvailability.unavailable);
         }
       }),

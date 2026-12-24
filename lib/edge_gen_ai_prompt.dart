@@ -77,9 +77,7 @@ class EdgePrompt {
         systemInstructions: instructions,
       );
     }
-    if (instructions == null && options?.thinkingMode != true) {
-      await requireAvailable(EdgeFeature.prompt);
-    }
+    await requireAvailable(EdgeFeature.prompt);
     yield* EdgePlatform.instance.generateContent(
       _sessionId,
       prompt,

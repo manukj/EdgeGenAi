@@ -1,4 +1,11 @@
-## Unreleased
+## 1.0.0
+
+- **Breaking** Rename public `EdgeGenAI*` types to `Edge*`. Keep the package and import path. Rebuild native hosts.
+- **Breaking** Remove Prompt memory and JSON fallback. Move chat, snapshots, compaction and managed tool calling to `EdgeAgent`. Older snapshots are incompatible.
+- Select a native Android, managed Android or Apple backend at runtime. Expose `backend`, typed stream events, cancellation, reset, disposal and app-managed snapshot bytes.
+- Group native Android settings in `AndroidAgentOptions`. Distinguish unsupported features from `EdgeModelSetupError`.
+- Add `@EdgeFunction` and a separate `edge_gen_ai_generator` package for shared Dart tools and private Android AppFunctions.
+
 
 - Add system instructions, context size, conversation snapshots and manual history compaction on Android, iOS and macOS.
 - Upgrade Android to Kotlin 2.3.21, ML Kit Prompt and Schema 1.0.0 and Image Description beta2.

@@ -47,11 +47,8 @@ abstract class EdgePlatform extends PlatformInterface {
   /// Each event is the full response text generated so far, not just the
   /// newly-added chunk.
   ///
-  /// [sessionId] identifies the calling `EdgePrompt` instance so each
-  /// instance keeps its own isolated conversation. By default, this is a
-  /// stateless one-off call. Pass [useMemory] as true to remember (and
-  /// build on) prior [useMemory] calls from the same [sessionId]; use
-  /// [resetConversation] to start that remembered conversation over.
+  /// [sessionId] scopes cancellation and tool callbacks. Only Agent sets
+  /// [useMemory] to retain conversation state between requests.
   ///
   /// [tools] are functions the model may call while generating; their Dart
   /// implementations run in this isolate when it does.

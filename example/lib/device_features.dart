@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:edge_gen_ai/edge_gen_ai.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'weather_tool.edge.dart';
 
@@ -113,7 +117,25 @@ class _DeviceDemoState extends State<DeviceDemo>
   final selected = <String>{};
   List<String> functions = [];
   final conversation = <String>[];
-  List<String> savedMessages = [];
+  bool enableTools = true;
+
+  bool get nativeAndroid =>
+      defaultTargetPlatform == TargetPlatform.android && widget.nativeCalling;
+
+  String get backendLabel {
+    final active = agent?.backend;
+    if (active != null) return active.name;
+    if (defaultTargetPlatform != TargetPlatform.android) return 'appleNative';
+    return nativeAndroid ? 'androidNative' : 'androidManaged';
+  }
+
+  void discardSession() {
+    agent?.dispose();
+    agent = null;
+    conversation.clear();
+    result = '';
+  }
+
   EdgeAgent? agent;
 
   @override
@@ -146,7 +168,56 @@ class _DeviceDemoState extends State<DeviceDemo>
     return '';
   }
 
-  Uint8List? snapshot;
+  Future<File> get _snapshot async {
+    final directory = await getApplicationSupportDirectory();
+    return File('${directory.path}/edge-agent-demo.json');
+  }
+
+  Future<String> save() async {
+    final data = await currentAgent.saveConversation();
+    final file = await _snapshot;
+    final temp = File('${file.path}.tmp');
+    await temp.writeAsString(
+      jsonEncode({
+        'functions': selected.toList(),
+        'tools': enableTools,
+        'messages': conversation,
+        'snapshot': base64Encode(data),
+      }),
+      flush: true,
+    );
+    await temp.rename(file.path);
+    return 'Saved on this device. Restore replaces the current conversation.';
+  }
+
+  Future<String> restore() async {
+    final file = await _snapshot;
+    if (!await file.exists()) return 'No saved conversation.';
+    final data = jsonDecode(await file.readAsString()) as Map;
+    final functions = (data['functions'] as List).cast<String>().toSet();
+    if (data['tools'] != enableTools) {
+      return 'Use the same weather and date tool setting before restoring.';
+    }
+    if (!setEquals(functions, selected)) {
+      return 'Select the same AppFunctions before restoring: ${functions.join(", ")}';
+    }
+    final messages = List<String>.from(data['messages'] as List);
+    if (!mounted) return '';
+    await currentAgent.restoreConversation(
+      base64Decode(data['snapshot'] as String),
+    );
+    conversation
+      ..clear()
+      ..addAll(messages);
+    return 'Agent session restored.';
+  }
+
+  Future<String> forget() async {
+    final file = await _snapshot;
+    if (await file.exists()) await file.delete();
+    return 'Saved copy removed.';
+  }
+
   String result = '';
   bool busy = false;
   (int, int)? range;
@@ -249,12 +320,14 @@ class _DeviceDemoState extends State<DeviceDemo>
   }
 
   EdgeAgent get currentAgent => agent ??= EdgeAgent(
-    instructions: 'Help the user plan their day. Use only approved tools.',
+    instructions:
+        'Use the available tools for weather and dates. Answer briefly.',
     android: AndroidAgentOptions(appFunctions: selected.toList()),
-    tools:
-        defaultTargetPlatform == TargetPlatform.android && widget.nativeCalling
+    tools: nativeAndroid
         ? edgeTools.where((tool) => selected.contains(tool.name)).toList()
-        : edgeTools,
+        : enableTools
+        ? edgeTools
+        : const [],
   );
 
   Widget button(String label, Future<String> Function() action) => FilledButton(
@@ -273,13 +346,22 @@ class _DeviceDemoState extends State<DeviceDemo>
       padding: const EdgeInsets.all(16),
       children: [
         if (feature == EdgeFeature.agent) ...[
-          Text(
-            'Backend: ${agent?.backend?.name ?? (defaultTargetPlatform != TargetPlatform.android
-                    ? "appleNative"
-                    : widget.nativeCalling
-                    ? "androidNative"
-                    : "androidManaged")}',
-          ),
+          Text('Backend: $backendLabel'),
+          if (!nativeAndroid)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Weather and date tools'),
+              subtitle: conversation.isEmpty
+                  ? null
+                  : const Text('Reset to change tools.'),
+              value: enableTools,
+              onChanged: busy || conversation.isNotEmpty
+                  ? null
+                  : (value) => setState(() {
+                      discardSession();
+                      enableTools = value;
+                    }),
+            ),
           for (final message in conversation)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -321,7 +403,7 @@ class _DeviceDemoState extends State<DeviceDemo>
             CheckboxListTile(
               title: Text(name),
               value: selected.contains(name),
-              onChanged: busy
+              onChanged: busy || conversation.isNotEmpty
                   ? null
                   : (checked) => setState(() {
                       if (checked == true) {
@@ -329,10 +411,7 @@ class _DeviceDemoState extends State<DeviceDemo>
                       } else {
                         selected.remove(name);
                       }
-                      agent?.dispose();
-                      agent = null;
-                      conversation.clear();
-                      snapshot = null;
+                      discardSession();
                     }),
             ),
         ],
@@ -367,25 +446,15 @@ class _DeviceDemoState extends State<DeviceDemo>
                     await currentAgent.compactHistory();
                     return 'History compacted.';
                   }),
-                button('Save', () async {
-                  snapshot = await currentAgent.saveConversation();
-                  savedMessages = List.of(conversation);
-                  return 'Saved for this demo session.';
-                }),
+                if (conversation.isNotEmpty) button('Save', save),
                 button('Reset', () async {
                   await currentAgent.resetConversation();
                   conversation.clear();
                   return 'Conversation reset.';
                 }),
               ],
-              if (snapshot != null)
-                button('Restore', () async {
-                  await currentAgent.restoreConversation(snapshot!);
-                  conversation
-                    ..clear()
-                    ..addAll(savedMessages);
-                  return 'Agent session restored';
-                }),
+              button('Restore', restore),
+              button('Delete saved copy', forget),
             ],
           ],
         ),

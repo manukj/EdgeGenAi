@@ -1,3 +1,9 @@
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - edge_gen_ai_generator/**
 include: package:flutter_lints/flutter.yaml
 
 # Additional information about this file can be found at
