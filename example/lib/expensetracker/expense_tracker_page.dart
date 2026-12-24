@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:edge_gen_ai/edge_gen_ai.dart';
 import 'package:flutter/material.dart';
 
+import '../tool_request.dart';
+
 class ExpenseTrackerPage extends StatefulWidget {
   const ExpenseTrackerPage({super.key});
 
@@ -33,34 +35,34 @@ class _ExpenseTrackerPageState extends State<ExpenseTrackerPage> {
   final _tools = <({String name, String arguments})>[];
   bool _busy = false;
   bool _loading = true;
-  EdgeGenAIAvailability? _availability;
+  EdgeAvailability? _availability;
   String? _status;
 
-  late final _prompt = EdgeGenAIPrompt(
+  late final _prompt = ToolRequest(
     tools: [
-      EdgeGenAITool(
+      EdgeTool(
         name: 'add_expense',
         description: 'Records one expense in pounds sterling (GBP).',
         parameters: [
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'amount',
             description:
                 'The positive expense amount in pounds, for example 12.50.',
-            schema: EdgeGenAIToolSchema.number(minimum: 0.01),
+            schema: EdgeToolSchema.number(minimum: 0.01),
           ),
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'category',
             description: 'The expense category; use other when unsure.',
-            schema: EdgeGenAIToolSchema.string(enumValues: _categories),
+            schema: EdgeToolSchema.string(enumValues: _categories),
           ),
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'note',
             description: 'A short description of the expense.',
           ),
         ],
         onCall: _addExpense,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'get_spending_summary',
         description:
             'Gets today’s recorded spending total and totals by category.',
@@ -105,7 +107,7 @@ class _ExpenseTrackerPageState extends State<ExpenseTrackerPage> {
       setState(() {
         _availability = availability;
         _loading = false;
-        _status = availability == EdgeGenAIAvailability.unavailable
+        _status = availability == EdgeAvailability.unavailable
             ? 'On-device AI is unavailable on this device.'
             : null;
       });
@@ -188,9 +190,7 @@ class _ExpenseTrackerPageState extends State<ExpenseTrackerPage> {
 
   Future<void> _send() async {
     final text = _controller.text.trim();
-    if (_busy ||
-        text.isEmpty ||
-        _availability != EdgeGenAIAvailability.available) {
+    if (_busy || text.isEmpty || _availability != EdgeAvailability.available) {
       return;
     }
     setState(() {
@@ -267,7 +267,7 @@ class _ExpenseTrackerPageState extends State<ExpenseTrackerPage> {
                       child: Text(_status!),
                     ),
                   if (!_loading &&
-                      _availability == EdgeGenAIAvailability.downloadable)
+                      _availability == EdgeAvailability.downloadable)
                     OutlinedButton(
                       onPressed: _download,
                       child: const Text('Download model'),
@@ -335,7 +335,7 @@ class _ExpenseTrackerPageState extends State<ExpenseTrackerPage> {
                     onPressed:
                         _busy ||
                             _loading ||
-                            _availability != EdgeGenAIAvailability.available
+                            _availability != EdgeAvailability.available
                         ? null
                         : _send,
                   ),

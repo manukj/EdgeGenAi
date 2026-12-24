@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:edge_gen_ai/edge_gen_ai.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -8,8 +9,10 @@ import 'package:image_picker/image_picker.dart';
 
 import 'function_calling_page.dart';
 import 'examples_page.dart';
+import 'device_features.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
 }
 
@@ -60,46 +63,177 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
+  Map<EdgeFeature, EdgeAvailability>? _status;
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final entries = await Future.wait(
+      EdgeFeature.values.map((feature) async {
+        final trace =
+            kDebugMode &&
+            const {
+              EdgeFeature.prompt,
+              EdgeFeature.nativeFunctionCalling,
+              EdgeFeature.agent,
+              EdgeFeature.appFunctions,
+            }.contains(feature);
+        try {
+          final status = await feature.checkAvailability();
+          if (trace) debugPrint('[EdgeAI] ${feature.name}: ${status.name}');
+          return MapEntry(feature, status);
+        } on Exception catch (error) {
+          if (trace) debugPrint('[EdgeAI] ${feature.name} failed: $error');
+          return MapEntry(feature, EdgeAvailability.unavailable);
+        }
+      }),
+    );
+    if (!mounted) return;
+    setState(() {
+      _status = Map.fromEntries(entries);
+      _checking = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final status = _status ?? const <EdgeFeature, EdgeAvailability>{};
+    final tabs = <Tab>[];
+    final pages = <Widget>[];
+    bool ready(EdgeFeature feature) =>
+        status[feature] == EdgeAvailability.available;
+
+    void add(EdgeFeature feature, String title, IconData icon, Widget page) {
+      final state = status[feature];
+      if (state == null || state == EdgeAvailability.unavailable) return;
+      tabs.add(Tab(icon: Icon(icon), text: title));
+      pages.add(
+        KeyedSubtree(
+          key: ValueKey(title),
+          child: ready(feature)
+              ? page
+              : ModelSetup(
+                  feature: feature,
+                  status: state,
+                  onRefresh: _refresh,
+                ),
+        ),
+      );
+    }
+
+    add(
+      EdgeFeature.prompt,
+      'Prompt',
+      Icons.chat_bubble_outline,
+      PromptPage(
+        canThink: ready(EdgeFeature.thinkingMode),
+        canInstruct: ready(EdgeFeature.systemInstructions),
+        canAttach: ready(EdgeFeature.imageDescription),
+      ),
+    );
+    add(
+      EdgeFeature.agent,
+      'Agent',
+      Icons.smart_toy_outlined,
+      DeviceDemo(
+        feature: EdgeFeature.agent,
+        nativeCalling: ready(EdgeFeature.nativeFunctionCalling),
+        canUseFunctions: ready(EdgeFeature.appFunctions),
+      ),
+    );
+    if (ready(EdgeFeature.prompt)) {
+      add(
+        EdgeFeature.prompt,
+        'Function calling',
+        Icons.call_outlined,
+        FunctionCallingPage(onThemeChanged: _setTheme),
+      );
+    }
+    add(
+      EdgeFeature.summarization,
+      'Summarize',
+      Icons.summarize_outlined,
+      const SummarizePage(),
+    );
+    add(
+      EdgeFeature.proofreading,
+      'Proofread',
+      Icons.spellcheck,
+      const ProofreadPage(),
+    );
+    add(
+      EdgeFeature.rewriting,
+      'Rewrite',
+      Icons.auto_fix_high,
+      const RewritePage(),
+    );
+    add(
+      EdgeFeature.imageDescription,
+      'Describe image',
+      Icons.image_outlined,
+      const ImageDescriptionPage(),
+    );
+    for (final item in deviceDemos.entries) {
+      add(
+        item.key,
+        item.value.title,
+        item.value.icon,
+        DeviceDemo(
+          feature: item.key,
+          canUseFunctions: ready(EdgeFeature.appFunctions),
+        ),
+      );
+    }
+    if (ready(EdgeFeature.prompt)) {
+      add(
+        EdgeFeature.prompt,
+        'Example',
+        Icons.widgets_outlined,
+        const ExamplesPage(),
+      );
+    }
     return MaterialApp(
       title: 'EdgeGenAi',
       themeMode: _themeMode,
       theme: MyApp._theme(Brightness.light, _themeColor),
       darkTheme: MyApp._theme(Brightness.dark, _themeColor),
       home: DefaultTabController(
-        length: 7,
+        length: tabs.length,
         child: Scaffold(
           appBar: AppBar(
             title: const Text(
               'EdgeGenAi',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
-            bottom: const TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                Tab(icon: Icon(Icons.chat_bubble_outline), text: 'Chat'),
-                Tab(icon: Icon(Icons.call_outlined), text: 'Function calling'),
-                Tab(icon: Icon(Icons.summarize_outlined), text: 'Summarize'),
-                Tab(icon: Icon(Icons.spellcheck), text: 'Proofread'),
-                Tab(icon: Icon(Icons.auto_fix_high), text: 'Rewrite'),
-                Tab(icon: Icon(Icons.image_outlined), text: 'Describe image'),
-                Tab(icon: Icon(Icons.widgets_outlined), text: 'Example'),
-              ],
-            ),
-          ),
-          body: TabBarView(
-            children: [
-              const ChatPage(),
-              FunctionCallingPage(onThemeChanged: _setTheme),
-              const SummarizePage(),
-              const ProofreadPage(),
-              const RewritePage(),
-              const ImageDescriptionPage(),
-              const ExamplesPage(),
+            actions: [
+              IconButton(
+                onPressed: _checking ? null : _refresh,
+                tooltip: 'Recheck features',
+                icon: const Icon(Icons.refresh),
+              ),
             ],
+            bottom: tabs.isEmpty
+                ? null
+                : TabBar(
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    tabs: tabs,
+                  ),
           ),
+          body: tabs.isEmpty
+              ? Center(
+                  child: _checking
+                      ? const CircularProgressIndicator()
+                      : const Text('No on-device features available.'),
+                )
+              : TabBarView(children: pages),
         ),
       ),
     );
@@ -157,27 +291,30 @@ class _ChatMessage {
   final Uint8List? image;
 }
 
-/// Chat demo built on [EdgeGenAIPrompt] with conversation memory.
-class ChatPage extends StatefulWidget {
-  const ChatPage({super.key});
+/// One independent request per send.
+class PromptPage extends StatefulWidget {
+  const PromptPage({
+    super.key,
+    this.canThink = false,
+    this.canInstruct = false,
+    this.canAttach = false,
+  });
+  final bool canThink;
+  final bool canInstruct;
+  final bool canAttach;
 
   @override
-  State<ChatPage> createState() => _ChatPageState();
+  State<PromptPage> createState() => _PromptPageState();
 }
 
-class _ChatPageState extends State<ChatPage>
+class _PromptPageState extends State<PromptPage>
     with AutomaticKeepAliveClientMixin {
-  EdgeGenAIAvailability? _availability;
-  EdgeGenAIDownloadProgress? _downloadProgress;
   final List<_ChatMessage> _messages = [];
   bool _isGenerating = false;
-  var _prompt = _buildPrompt(useMemory: true);
-
-  /// Builds a chat prompt with the selected memory behavior.
-  static EdgeGenAIPrompt _buildPrompt({required bool useMemory}) {
-    return EdgeGenAIPrompt(useMemory: useMemory);
-  }
-
+  bool _thinking = false;
+  int? _contextSize;
+  String? _instructions;
+  var _prompt = EdgePrompt();
   final _promptController = TextEditingController();
   Uint8List? _pendingImage;
 
@@ -187,43 +324,25 @@ class _ChatPageState extends State<ChatPage>
   @override
   void initState() {
     super.initState();
-    initPlatformState();
+    _loadContextSize();
   }
 
   @override
   void dispose() {
+    if (_isGenerating) _prompt.stop();
     _promptController.dispose();
     super.dispose();
   }
 
-  Future<void> initPlatformState() async {
-    EdgeGenAIAvailability availability;
+  Future<void> _loadContextSize() async {
     try {
-      availability = await _prompt.checkAvailability();
-    } on PlatformException {
-      availability = EdgeGenAIAvailability.unavailable;
+      final size = await _prompt.getContextSize();
+      if (mounted) setState(() => _contextSize = size);
+    } on UnsupportedError {
+      return;
+    } on Exception {
+      // Chat still works if the model cannot report a token limit.
     }
-
-    if (!mounted) return;
-
-    setState(() {
-      _availability = availability;
-    });
-  }
-
-  void _downloadModel() {
-    _prompt.downloadModel().listen(
-      (progress) {
-        if (!mounted) return;
-        setState(() => _downloadProgress = progress);
-      },
-      onError: (Object error) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Download failed: $error')));
-      },
-    );
   }
 
   Future<void> _pickImage() async {
@@ -243,6 +362,7 @@ class _ChatPageState extends State<ChatPage>
     final modelMessage = _ChatMessage(isUser: false, text: '');
     setState(() {
       _isGenerating = true;
+      _messages.clear();
       _messages.add(_ChatMessage(isUser: true, text: prompt, image: image));
       _messages.add(modelMessage);
       _pendingImage = null;
@@ -250,7 +370,13 @@ class _ChatPageState extends State<ChatPage>
     _promptController.clear();
 
     _prompt
-        .generateContent(prompt, image: image)
+        .generateContent(
+          prompt,
+          image: image,
+          options: _thinking && widget.canThink
+              ? EdgeGenerationOptions(thinkingMode: true)
+              : null,
+        )
         .listen(
           (chunk) {
             if (!mounted) return;
@@ -276,80 +402,53 @@ class _ChatPageState extends State<ChatPage>
     setState(() => _isGenerating = false);
   }
 
-  Future<void> _resetConversation() async {
-    await _prompt.resetConversation();
-    if (!mounted) return;
-    setState(() => _messages.clear());
-  }
-
-  void _setUseMemory(bool useMemory) {
-    if (useMemory == _prompt.useMemory) return;
-    // useMemory is fixed per EdgeGenAIPrompt instance, so switching it means
-    // starting a fresh conversation on a new instance.
-    setState(() {
-      _prompt = _buildPrompt(useMemory: useMemory);
-      _messages.clear();
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final canDownload = _availability == EdgeGenAIAvailability.downloadable;
     final colorScheme = Theme.of(context).colorScheme;
+    final busy = _isGenerating;
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerLow,
-            border: Border(
-              bottom: BorderSide(color: colorScheme.outlineVariant),
-            ),
-          ),
-          child: Row(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
-              Icon(
-                switch (_availability) {
-                  EdgeGenAIAvailability.available => Icons.check_circle,
-                  EdgeGenAIAvailability.downloadable => Icons.cloud_download,
-                  null => Icons.hourglass_empty,
-                  _ => Icons.error_outline,
-                },
-                size: 18,
-                color: colorScheme.secondary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Availability: ${_availability?.name ?? 'Checking...'}'
-                  '${_downloadProgress != null ? ' — ${_downloadProgress!.status.name}'
-                            '${_downloadProgress!.bytesDownloaded != null ? ' (${_downloadProgress!.bytesDownloaded} bytes)' : ''}' : ''}',
-                  style: Theme.of(context).textTheme.bodySmall,
+              if (_contextSize != null) Text('$_contextSize tokens'),
+              if (widget.canThink)
+                FilterChip(
+                  label: const Text('Thinking'),
+                  selected: _thinking,
+                  onSelected: busy
+                      ? null
+                      : (value) => setState(() => _thinking = value),
                 ),
-              ),
-              if (canDownload)
-                TextButton(
-                  onPressed: _downloadModel,
-                  child: const Text('Download'),
-                ),
-              Tooltip(
-                message: 'Conversation memory',
-                child: Icon(
-                  Icons.memory,
-                  size: 18,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              Switch(value: _prompt.useMemory, onChanged: _setUseMemory),
               IconButton(
-                onPressed: _messages.isEmpty ? null : _resetConversation,
-                icon: const Icon(Icons.refresh),
-                tooltip: 'New conversation',
+                onPressed: busy || _messages.isEmpty
+                    ? null
+                    : () => setState(_messages.clear),
+                icon: const Icon(Icons.add_comment_outlined),
+                tooltip: 'Clear prompt',
               ),
             ],
           ),
         ),
+        if (widget.canInstruct && _messages.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextFormField(
+              initialValue: _instructions,
+              enabled: !busy,
+              decoration: const InputDecoration(
+                labelText: 'System instructions (optional)',
+              ),
+              onChanged: (value) {
+                _instructions = value.trim().isEmpty ? null : value.trim();
+                _prompt = EdgePrompt(systemInstructions: _instructions);
+              },
+            ),
+          ),
         Expanded(
           child: _messages.isEmpty
               ? Center(
@@ -363,7 +462,7 @@ class _ChatPageState extends State<ChatPage>
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Say hello to get started.',
+                        'Each prompt starts fresh. Use Agent for follow-ups.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: colorScheme.outline,
                         ),
@@ -475,11 +574,12 @@ class _ChatPageState extends State<ChatPage>
                   ),
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: _isGenerating ? null : _pickImage,
-                      icon: const Icon(Icons.image_outlined),
-                      tooltip: 'Attach image',
-                    ),
+                    if (widget.canAttach)
+                      IconButton(
+                        onPressed: busy ? null : _pickImage,
+                        icon: const Icon(Icons.image_outlined),
+                        tooltip: 'Attach image',
+                      ),
                     Expanded(
                       child: TextField(
                         controller: _promptController,
@@ -565,175 +665,6 @@ class _TextToolPageState extends State<_TextToolPage>
     String result;
     try {
       result = await widget.action(text);
-      /*
-
-  /// Demonstrates the ways a tool can receive arguments from the model.
-  class FunctionCallingPage extends StatefulWidget {
-    const FunctionCallingPage({super.key});
-
-    @override
-    State<FunctionCallingPage> createState() => _FunctionCallingPageState();
-  }
-
-  class _FunctionCallingPageState extends State<FunctionCallingPage>
-      with AutomaticKeepAliveClientMixin {
-    late final EdgeGenAIPrompt _prompt = EdgeGenAIPrompt(
-      tools: [
-        EdgeGenAITool(
-          name: 'get_battery_percentage',
-          description: 'Gets the current device battery percentage.',
-          onCall: (_) async => '${await Battery().batteryLevel}%',
-        ),
-        EdgeGenAITool(
-          name: 'get_device_status',
-          description:
-              'Gets the default device status. Both parameters are optional '
-              'and default to false when omitted.',
-          parameters: [
-            EdgeGenAIToolParameter(
-              name: 'includeBattery',
-              description: 'Whether to include the battery percentage.',
-              type: EdgeGenAIToolParameterType.boolean,
-              isRequired: false,
-            ),
-            EdgeGenAIToolParameter(
-              name: 'verbose',
-              description: 'Whether to include extra status detail.',
-              type: EdgeGenAIToolParameterType.boolean,
-              isRequired: false,
-            ),
-          ],
-          onCall: _getDeviceStatus,
-        ),
-        EdgeGenAITool(
-          name: 'create_reminder',
-          description: 'Creates a reminder after a specified number of minutes.',
-          parameters: [
-            EdgeGenAIToolParameter(
-              name: 'title',
-              description: 'What the reminder is about.',
-            ),
-            EdgeGenAIToolParameter(
-              name: 'minutesFromNow',
-              description: 'How many minutes from now it should fire.',
-              type: EdgeGenAIToolParameterType.integer,
-            ),
-          ],
-          onCall: _createReminder,
-        ),
-      ],
-    );
-    final _controller = TextEditingController();
-    String? _result;
-    bool _isGenerating = false;
-
-    @override
-    bool get wantKeepAlive => true;
-
-    @override
-    void dispose() {
-      _controller.dispose();
-      super.dispose();
-    }
-
-    static Future<String> _getDeviceStatus(
-      Map<String, Object?> arguments,
-    ) async {
-      final includeBattery = arguments['includeBattery'] as bool? ?? false;
-      final verbose = arguments['verbose'] as bool? ?? false;
-      final details = <String>['Device is ready.'];
-      if (includeBattery) details.add('Battery: ${await Battery().batteryLevel}%');
-      if (verbose) details.add('Using default status checks.');
-      return details.join(' ');
-    }
-
-    static Future<String> _createReminder(
-      Map<String, Object?> arguments,
-    ) async {
-      final title = arguments['title'] as String? ?? 'Untitled reminder';
-      final minutes = arguments['minutesFromNow'] as int? ?? 0;
-      return 'Reminder "$title" created for $minutes minutes from now.';
-    }
-
-    void _useExample(String prompt) {
-      setState(() => _controller.text = prompt);
-    }
-
-    void _generate() {
-      final prompt = _controller.text.trim();
-      if (prompt.isEmpty) return;
-      setState(() {
-        _isGenerating = true;
-        _result = null;
-      });
-      _prompt.generateContent(prompt).listen(
-        (chunk) {
-          if (!mounted) return;
-          setState(() => _result = chunk);
-        },
-        onError: (Object error) {
-          if (!mounted) return;
-          setState(() {
-            _isGenerating = false;
-            _result = 'Failed to generate content: $error';
-          });
-        },
-        onDone: () {
-          if (!mounted) return;
-          setState(() => _isGenerating = false);
-        },
-      );
-    }
-
-    @override
-    Widget build(BuildContext context) {
-      super.build(context);
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Choose an example, then ask the model to run it.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 12),
-            _FunctionExample(
-              title: 'No parameters, no arguments',
-              detail: 'get_battery_percentage() returns the battery level.',
-              prompt: 'What is my battery percentage?',
-              onTap: _useExample,
-            ),
-            const SizedBox(height: 8),
-            _FunctionExample(
-              title: 'Few parameters, no arguments',
-              detail: 'get_device_status has two optional values and uses defaults.',
-              prompt: 'Give me the default device status.',
-              onTap: _useExample,
-            ),
-            const SizedBox(height: 8),
-            _FunctionExample(
-              title: 'Few parameters, few arguments',
-              detail: 'create_reminder receives a title and a number of minutes.',
-              prompt: 'Remind me to stretch in 15 minutes.',
-              onTap: _useExample,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _controller,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Prompt',
-                border: OutlineInputBorder(),
-              ),
-              onSubmitted: (_) => _generate(),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: _isGenerating ? null : _generate,
-              icon: _isGenerating
-                  ? const SizedBox(
-      */
     } catch (error) {
       result = 'Failed: $error';
     }
@@ -748,35 +679,6 @@ class _TextToolPageState extends State<_TextToolPage>
   Widget build(BuildContext context) {
     super.build(context);
 
-    /*
-  }
-
-  class _FunctionExample extends StatelessWidget {
-    const _FunctionExample({
-      required this.title,
-      required this.detail,
-      required this.prompt,
-      required this.onTap,
-    });
-
-    final String title;
-    final String detail;
-    final String prompt;
-    final ValueChanged<String> onTap;
-
-    @override
-    Widget build(BuildContext context) {
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        tileColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        title: Text(title),
-        subtitle: Text(detail),
-        trailing: const Icon(Icons.arrow_forward),
-        onTap: () => onTap(prompt),
-      );
-    }
-  */
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -810,7 +712,7 @@ class _TextToolPageState extends State<_TextToolPage>
   }
 }
 
-/// Demo of [EdgeGenAISummarizer].
+/// Demo of [EdgeSummarizer].
 class SummarizePage extends StatelessWidget {
   const SummarizePage({super.key});
 
@@ -833,12 +735,12 @@ class SummarizePage extends StatelessWidget {
           'get-together for the following weekend.',
       buttonLabel: 'Summarize',
       icon: Icons.summarize_outlined,
-      action: EdgeGenAISummarizer().summarize,
+      action: EdgeSummarizer().summarize,
     );
   }
 }
 
-/// Demo of [EdgeGenAIProofreader].
+/// Demo of [EdgeProofreader].
 class ProofreadPage extends StatelessWidget {
   const ProofreadPage({super.key});
 
@@ -850,12 +752,12 @@ class ProofreadPage extends StatelessWidget {
           'and everyone was outside enjoying the wether',
       buttonLabel: 'Proofread',
       icon: Icons.spellcheck,
-      action: EdgeGenAIProofreader().proofread,
+      action: EdgeProofreader().proofread,
     );
   }
 }
 
-/// Demo of [EdgeGenAIRewriter], which additionally needs a style picker.
+/// Demo of [EdgeRewriter], which additionally needs a style picker.
 class RewritePage extends StatefulWidget {
   const RewritePage({super.key});
 
@@ -865,13 +767,13 @@ class RewritePage extends StatefulWidget {
 
 class _RewritePageState extends State<RewritePage>
     with AutomaticKeepAliveClientMixin {
-  final _rewriter = EdgeGenAIRewriter();
+  final _rewriter = EdgeRewriter();
   final _controller = TextEditingController(
     text:
         'Hey, can you send me the report when you get a chance? Thanks a '
         'lot!',
   );
-  EdgeGenAIRewriteStyle _style = EdgeGenAIRewriteStyle.professional;
+  EdgeRewriteStyle _style = EdgeRewriteStyle.professional;
   String? _result;
   bool _isRunning = false;
 
@@ -937,10 +839,10 @@ class _RewritePageState extends State<RewritePage>
                     : const Icon(Icons.auto_fix_high),
                 label: const Text('Rewrite'),
               ),
-              DropdownButton<EdgeGenAIRewriteStyle>(
+              DropdownButton<EdgeRewriteStyle>(
                 value: _style,
                 items: [
-                  for (final style in EdgeGenAIRewriteStyle.values)
+                  for (final style in EdgeRewriteStyle.values)
                     DropdownMenuItem(value: style, child: Text(style.name)),
                 ],
                 onChanged: (style) {
@@ -957,7 +859,7 @@ class _RewritePageState extends State<RewritePage>
   }
 }
 
-/// Demo of [EdgeGenAIImageDescriber]: pick a photo, then describe it.
+/// Demo of [EdgeImageDescriber]: pick a photo, then describe it.
 class ImageDescriptionPage extends StatefulWidget {
   const ImageDescriptionPage({super.key});
 
@@ -967,7 +869,7 @@ class ImageDescriptionPage extends StatefulWidget {
 
 class _ImageDescriptionPageState extends State<ImageDescriptionPage>
     with AutomaticKeepAliveClientMixin {
-  final _describer = EdgeGenAIImageDescriber();
+  final _describer = EdgeImageDescriber();
   Uint8List? _imageBytes;
   String? _result;
   bool _isRunning = false;

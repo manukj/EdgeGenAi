@@ -1,5 +1,8 @@
 package com.manukj.edge_gen_ai
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /** Immutable session snapshot, replaced only after a successful reply. */
 internal data class ConversationHistory(
     val summary: String = "",
@@ -7,6 +10,26 @@ internal data class ConversationHistory(
 ) {
     data class Turn(val user: String, val model: String) {
         fun render() = "User: $user\nModel: $model"
+    }
+
+    fun snapshot(): ByteArray {
+        val entries = JSONArray()
+        for (turn in turns) entries.put(JSONObject().put("user", turn.user).put("model", turn.model))
+        return JSONObject().put("version", 1).put("summary", summary).put("turns", entries)
+            .toString().encodeToByteArray()
+    }
+
+    companion object {
+        fun restore(snapshot: ByteArray): ConversationHistory {
+            val data = JSONObject(snapshot.decodeToString(throwOnInvalidSequence = true))
+            require(data.getInt("version") == 1) { "Unknown conversation format." }
+            val entries = data.getJSONArray("turns")
+            val turns = List(entries.length()) {
+                val entry = entries.getJSONObject(it)
+                Turn(entry.get("user") as String, entry.get("model") as String)
+            }
+            return ConversationHistory(data.get("summary") as String, turns)
+        }
     }
 
     fun append(user: String, model: String) = copy(turns = turns + Turn(user, model))

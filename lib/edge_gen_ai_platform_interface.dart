@@ -9,35 +9,35 @@ import 'edge_gen_ai_method_channel.dart';
 import 'edge_gen_ai_rewrite_style.dart';
 import 'edge_gen_ai_tool.dart';
 
-abstract class EdgeGenAIPlatform extends PlatformInterface {
-  /// Constructs a EdgeGenAIPlatform.
-  EdgeGenAIPlatform() : super(token: _token);
+abstract class EdgePlatform extends PlatformInterface {
+  /// Constructs a EdgePlatform.
+  EdgePlatform() : super(token: _token);
 
   static final Object _token = Object();
 
-  static EdgeGenAIPlatform _instance = MethodChannelEdgeGenAI();
+  static EdgePlatform _instance = MethodChannelEdge();
 
-  /// The default instance of [EdgeGenAIPlatform] to use.
+  /// The default instance of [EdgePlatform] to use.
   ///
-  /// Defaults to [MethodChannelEdgeGenAI].
-  static EdgeGenAIPlatform get instance => _instance;
+  /// Defaults to [MethodChannelEdge].
+  static EdgePlatform get instance => _instance;
 
   /// Platform-specific implementations should set this with their own
-  /// platform-specific class that extends [EdgeGenAIPlatform] when
+  /// platform-specific class that extends [EdgePlatform] when
   /// they register themselves.
-  static set instance(EdgeGenAIPlatform instance) {
+  static set instance(EdgePlatform instance) {
     PlatformInterface.verifyToken(instance, _token);
     _instance = instance;
   }
 
   /// Checks whether the on-device [feature] is available.
-  Future<EdgeGenAIAvailability> checkAvailability(EdgeGenAIFeature feature) {
+  Future<EdgeAvailability> checkAvailability(EdgeFeature feature) {
     throw UnimplementedError('checkAvailability() has not been implemented.');
   }
 
   /// Triggers the on-device model download for [feature] (if one is needed)
   /// and streams progress updates until it completes or fails.
-  Stream<EdgeGenAIDownloadProgress> downloadModel(EdgeGenAIFeature feature) {
+  Stream<EdgeDownloadProgress> downloadModel(EdgeFeature feature) {
     throw UnimplementedError('downloadModel() has not been implemented.');
   }
 
@@ -47,24 +47,27 @@ abstract class EdgeGenAIPlatform extends PlatformInterface {
   /// Each event is the full response text generated so far, not just the
   /// newly-added chunk.
   ///
-  /// [sessionId] identifies the calling `EdgeGenAIPrompt` instance so each
-  /// instance keeps its own isolated conversation. By default, this is a
-  /// stateless one-off call. Pass [useMemory] as true to remember (and
-  /// build on) prior [useMemory] calls from the same [sessionId]; use
-  /// [resetConversation] to start that remembered conversation over.
+  /// [sessionId] scopes cancellation and tool callbacks. Only Agent sets
+  /// [useMemory] to retain conversation state between requests.
   ///
   /// [tools] are functions the model may call while generating; their Dart
   /// implementations run in this isolate when it does.
   Stream<String> generateContent(
     String sessionId,
     String prompt, {
-    EdgeGenAIGenerationOptions? options,
+    EdgeGenerationOptions? options,
     bool useMemory = false,
     Uint8List? image,
-    List<EdgeGenAITool> tools = const [],
+    List<EdgeTool> tools = const [],
   }) {
     throw UnimplementedError('generateContent() has not been implemented.');
   }
+
+  Future<int> getContextSize() => throw UnimplementedError();
+  Future<Uint8List> saveConversation(String id) => throw UnimplementedError();
+  Future<void> restoreConversation(String id, Uint8List snapshot) =>
+      throw UnimplementedError();
+  Future<void> compactHistory(String id) => throw UnimplementedError();
 
   /// Clears the conversation history remembered for [sessionId] so that
   /// instance's next [generateContent] call starts a fresh conversation.
@@ -90,7 +93,7 @@ abstract class EdgeGenAIPlatform extends PlatformInterface {
   }
 
   /// Rewrites [text] in the given [style] and returns the rewritten text.
-  Future<String> rewrite(String text, {required EdgeGenAIRewriteStyle style}) {
+  Future<String> rewrite(String text, {required EdgeRewriteStyle style}) {
     throw UnimplementedError('rewrite() has not been implemented.');
   }
 

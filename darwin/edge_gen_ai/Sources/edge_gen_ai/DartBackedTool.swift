@@ -11,11 +11,11 @@ import Foundation
   /// A Foundation Models `Tool` whose implementation lives in Dart.
   ///
   /// The schema shown to the model is built at runtime from the tool's
-  /// JSON Schema (authored with the Dart `EdgeGenAIToolSchema` factories)
+  /// JSON Schema (authored with the Dart `EdgeToolSchema` factories)
   /// via `DynamicGenerationSchema`, so the framework itself enforces the
   /// argument types, string enums, numeric ranges, and array bounds. When
   /// the model calls the tool, the arguments are forwarded to the matching
-  /// Dart executor through `EdgeGenAIToolExecutorApi` and its result is
+  /// Dart executor through `EdgeToolExecutorApi` and its result is
   /// handed back to the model.
   @available(iOS 26.0, macOS 26.0, *)
   final class DartBackedTool: Tool {
@@ -27,15 +27,15 @@ import Foundation
     let parameters: GenerationSchema
 
     private let sessionId: String
-    private let toolExecutorApi: EdgeGenAIToolExecutorApi
+    @MainActor private let toolExecutorApi: EdgeToolExecutorApi
 
     /// Fails if `parametersSchemaJson` isn't a JSON object or can't be
     /// turned into a `GenerationSchema` (for example, duplicate property
     /// names).
-    init?(
-      definition: EdgeGenAIToolDefinition,
+    @MainActor init?(
+      definition: EdgeToolDefinition,
       sessionId: String,
-      toolExecutorApi: EdgeGenAIToolExecutorApi
+      toolExecutorApi: EdgeToolExecutorApi
     ) {
       self.name = definition.name
       self.description = definition.descriptionText
@@ -105,7 +105,6 @@ import Foundation
 
     func call(arguments: GeneratedContent) async throws -> String {
       let argumentsJson = arguments.jsonString
-
 
       return try await withCheckedThrowingContinuation { continuation in
         DispatchQueue.main.async {

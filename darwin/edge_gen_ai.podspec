@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name = 'edge_gen_ai'
-  s.version = '0.4.0'
+  s.version = '1.0.0'
   s.summary = 'On-device generative AI using Apple Foundation Models.'
   s.description = s.summary
   s.homepage = 'https://github.com/manukj/EdgeAi'

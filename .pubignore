@@ -1,2 +1,6 @@
 plan.md
+graphify-out/
 build/
+*.iml
+*.bak
+output/

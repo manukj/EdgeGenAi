@@ -112,7 +112,7 @@ int _deepHash(Object? value) {
 }
 
 /// The availability of an on-device generative AI feature.
-enum EdgeGenAIAvailability {
+enum EdgeAvailability {
   /// The feature is available and ready to use.
   available,
 
@@ -134,28 +134,38 @@ enum EdgeGenAIAvailability {
 /// On Android each feature is a distinct ML Kit GenAI client with its own
 /// independent availability/download lifecycle; on iOS they all map to the
 /// single system Foundation Models availability.
-enum EdgeGenAIFeature {
-  /// The general-purpose prompt feature (`EdgeGenAIPrompt`).
+enum EdgeFeature {
+  /// The general-purpose prompt feature (`EdgePrompt`).
   prompt,
 
-  /// The text summarization feature (`EdgeGenAISummarizer`).
+  /// The text summarization feature (`EdgeSummarizer`).
   summarization,
 
-  /// The proofreading feature (`EdgeGenAIProofreader`).
+  /// The proofreading feature (`EdgeProofreader`).
   proofreading,
 
-  /// The text rewriting feature (`EdgeGenAIRewriter`).
+  /// The text rewriting feature (`EdgeRewriter`).
   rewriting,
 
-  /// The image description feature (`EdgeGenAIImageDescriber`).
+  /// The image description feature (`EdgeImageDescriber`).
   imageDescription,
+  systemInstructions,
+  nativeFunctionCalling,
+  thinkingMode,
+  agent,
+  appFunctions,
+  embeddings,
+  decisions,
+  speechRecognition,
+  textToSpeech,
+  speechTranslation,
 }
 
-/// The style `EdgeGenAIRewriter` rewrites text into.
+/// The style `EdgeRewriter` rewrites text into.
 ///
 /// Matches the output types of Android's ML Kit GenAI Rewriting API; on iOS
 /// each style becomes a task-specific instruction to the system model.
-enum EdgeGenAIRewriteStyle {
+enum EdgeRewriteStyle {
   /// Rephrases the text while keeping its meaning and length.
   rephrase,
 
@@ -176,7 +186,7 @@ enum EdgeGenAIRewriteStyle {
 }
 
 /// The status of an on-device model download.
-enum EdgeGenAIDownloadStatus {
+enum EdgeDownloadStatus {
   /// The download has started.
   started,
 
@@ -187,16 +197,18 @@ enum EdgeGenAIDownloadStatus {
   completed,
 }
 
+enum EdgeDecisionKind { boolean, choice, score }
+
 /// The model-facing description of a tool the app exposes to the model.
 ///
-/// The tool's implementation stays in Dart (see `EdgeGenAITool.onCall`);
+/// The tool's implementation stays in Dart (see `EdgeTool.onCall`);
 /// only this schema crosses to the platform side, which calls back into
-/// Dart via `EdgeGenAIToolExecutorApi` when the model invokes the tool.
+/// Dart via `EdgeToolExecutorApi` when the model invokes the tool.
 ///
 /// The description field is named `descriptionText` (not `description`)
 /// because Pigeon reserves `description` for Swift's NSObject property.
-class EdgeGenAIToolDefinition {
-  EdgeGenAIToolDefinition({
+class EdgeToolDefinition {
+  EdgeToolDefinition({
     required this.name,
     required this.descriptionText,
     required this.parametersSchemaJson,
@@ -218,7 +230,7 @@ class EdgeGenAIToolDefinition {
   /// can enforce — is: `type` (string/number/integer/boolean/array/object),
   /// `description`, `enum` (strings), `minimum`/`maximum` (numbers),
   /// `items`/`minItems`/`maxItems` (arrays), and `properties`/`required`
-  /// (objects). The `EdgeGenAIToolSchema` factories in Dart only build
+  /// (objects). The `EdgeToolSchema` factories in Dart only build
   /// this subset.
   String parametersSchemaJson;
 
@@ -230,9 +242,9 @@ class EdgeGenAIToolDefinition {
     return _toList();
   }
 
-  static EdgeGenAIToolDefinition decode(Object result) {
+  static EdgeToolDefinition decode(Object result) {
     result as List<Object?>;
-    return EdgeGenAIToolDefinition(
+    return EdgeToolDefinition(
       name: result[0]! as String,
       descriptionText: result[1]! as String,
       parametersSchemaJson: result[2]! as String,
@@ -242,7 +254,7 @@ class EdgeGenAIToolDefinition {
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) {
-    if (other is! EdgeGenAIToolDefinition || other.runtimeType != runtimeType) {
+    if (other is! EdgeToolDefinition || other.runtimeType != runtimeType) {
       return false;
     }
     if (identical(this, other)) {
@@ -259,15 +271,26 @@ class EdgeGenAIToolDefinition {
 
   @override
   String toString() {
-    return 'EdgeGenAIToolDefinition(name: $name, descriptionText: $descriptionText, parametersSchemaJson: $parametersSchemaJson)';
+    return 'EdgeToolDefinition(name: $name, descriptionText: $descriptionText, parametersSchemaJson: $parametersSchemaJson)';
   }
 }
 
 /// Optional parameters controlling how the model generates its response.
 ///
-/// Only fields supported by both Android and iOS are exposed here.
-class EdgeGenAIGenerationOptions {
-  EdgeGenAIGenerationOptions({this.temperature, this.maxOutputTokens});
+/// Check feature availability before enabling optional capabilities.
+class EdgeGenerationOptions {
+  EdgeGenerationOptions({
+    this.thinkingMode,
+    this.systemInstructions,
+    this.temperature,
+    this.maxOutputTokens,
+  });
+
+  /// Android only. Enable on devices that report thinkingMode support.
+  bool? thinkingMode;
+
+  /// Fixed for the lifetime of a conversation.
+  String? systemInstructions;
 
   /// Controls the randomness of the output. Higher values produce more
   /// creative (less predictable) responses.
@@ -277,32 +300,40 @@ class EdgeGenAIGenerationOptions {
   int? maxOutputTokens;
 
   List<Object?> _toList() {
-    return <Object?>[temperature, maxOutputTokens];
+    return <Object?>[
+      thinkingMode,
+      systemInstructions,
+      temperature,
+      maxOutputTokens,
+    ];
   }
 
   Object encode() {
     return _toList();
   }
 
-  static EdgeGenAIGenerationOptions decode(Object result) {
+  static EdgeGenerationOptions decode(Object result) {
     result as List<Object?>;
-    return EdgeGenAIGenerationOptions(
-      temperature: result[0] as double?,
-      maxOutputTokens: result[1] as int?,
+    return EdgeGenerationOptions(
+      thinkingMode: result[0] as bool?,
+      systemInstructions: result[1] as String?,
+      temperature: result[2] as double?,
+      maxOutputTokens: result[3] as int?,
     );
   }
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) {
-    if (other is! EdgeGenAIGenerationOptions ||
-        other.runtimeType != runtimeType) {
+    if (other is! EdgeGenerationOptions || other.runtimeType != runtimeType) {
       return false;
     }
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(temperature, other.temperature) &&
+    return _deepEquals(thinkingMode, other.thinkingMode) &&
+        _deepEquals(systemInstructions, other.systemInstructions) &&
+        _deepEquals(temperature, other.temperature) &&
         _deepEquals(maxOutputTokens, other.maxOutputTokens);
   }
 
@@ -312,19 +343,19 @@ class EdgeGenAIGenerationOptions {
 
   @override
   String toString() {
-    return 'EdgeGenAIGenerationOptions(temperature: $temperature, maxOutputTokens: $maxOutputTokens)';
+    return 'EdgeGenerationOptions(thinkingMode: $thinkingMode, systemInstructions: $systemInstructions, temperature: $temperature, maxOutputTokens: $maxOutputTokens)';
   }
 }
 
 /// A single download progress update.
-class EdgeGenAIDownloadProgress {
-  EdgeGenAIDownloadProgress({required this.status, this.bytesDownloaded});
+class EdgeDownloadProgress {
+  EdgeDownloadProgress({required this.status, this.bytesDownloaded});
 
   /// The current status of the download.
-  EdgeGenAIDownloadStatus status;
+  EdgeDownloadStatus status;
 
   /// The total number of bytes downloaded so far. Only populated when
-  /// [status] is [EdgeGenAIDownloadStatus.inProgress].
+  /// [status] is [EdgeDownloadStatus.inProgress].
   int? bytesDownloaded;
 
   List<Object?> _toList() {
@@ -335,10 +366,10 @@ class EdgeGenAIDownloadProgress {
     return _toList();
   }
 
-  static EdgeGenAIDownloadProgress decode(Object result) {
+  static EdgeDownloadProgress decode(Object result) {
     result as List<Object?>;
-    return EdgeGenAIDownloadProgress(
-      status: result[0]! as EdgeGenAIDownloadStatus,
+    return EdgeDownloadProgress(
+      status: result[0]! as EdgeDownloadStatus,
       bytesDownloaded: result[1] as int?,
     );
   }
@@ -346,8 +377,7 @@ class EdgeGenAIDownloadProgress {
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) {
-    if (other is! EdgeGenAIDownloadProgress ||
-        other.runtimeType != runtimeType) {
+    if (other is! EdgeDownloadProgress || other.runtimeType != runtimeType) {
       return false;
     }
     if (identical(this, other)) {
@@ -363,7 +393,206 @@ class EdgeGenAIDownloadProgress {
 
   @override
   String toString() {
-    return 'EdgeGenAIDownloadProgress(status: $status, bytesDownloaded: $bytesDownloaded)';
+    return 'EdgeDownloadProgress(status: $status, bytesDownloaded: $bytesDownloaded)';
+  }
+}
+
+class EdgeDecisionResult {
+  EdgeDecisionResult({
+    required this.confidence,
+    this.value,
+    this.label,
+    this.score,
+    required this.probabilities,
+  });
+
+  double confidence;
+
+  bool? value;
+
+  String? label;
+
+  double? score;
+
+  /// Probabilities in input order, or [false, true] for a boolean.
+  List<double> probabilities;
+
+  List<Object?> _toList() {
+    return <Object?>[confidence, value, label, score, probabilities];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static EdgeDecisionResult decode(Object result) {
+    result as List<Object?>;
+    return EdgeDecisionResult(
+      confidence: result[0]! as double,
+      value: result[1] as bool?,
+      label: result[2] as String?,
+      score: result[3] as double?,
+      probabilities: (result[4]! as List<Object?>).cast<double>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! EdgeDecisionResult || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(confidence, other.confidence) &&
+        _deepEquals(value, other.value) &&
+        _deepEquals(label, other.label) &&
+        _deepEquals(score, other.score) &&
+        _deepEquals(probabilities, other.probabilities);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'EdgeDecisionResult(confidence: $confidence, value: $value, label: $label, score: $score, probabilities: $probabilities)';
+  }
+}
+
+class EdgeWord {
+  EdgeWord({required this.text, required this.timestampMs});
+
+  String text;
+
+  int timestampMs;
+
+  List<Object?> _toList() {
+    return <Object?>[text, timestampMs];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static EdgeWord decode(Object result) {
+    result as List<Object?>;
+    return EdgeWord(text: result[0]! as String, timestampMs: result[1]! as int);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! EdgeWord || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(text, other.text) &&
+        _deepEquals(timestampMs, other.timestampMs);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'EdgeWord(text: $text, timestampMs: $timestampMs)';
+  }
+}
+
+class EdgeTranscript {
+  EdgeTranscript({required this.text, required this.words});
+
+  String text;
+
+  List<EdgeWord> words;
+
+  List<Object?> _toList() {
+    return <Object?>[text, words];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static EdgeTranscript decode(Object result) {
+    result as List<Object?>;
+    return EdgeTranscript(
+      text: result[0]! as String,
+      words: (result[1]! as List<Object?>).cast<EdgeWord>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! EdgeTranscript || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(text, other.text) && _deepEquals(words, other.words);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'EdgeTranscript(text: $text, words: $words)';
+  }
+}
+
+class EdgeAgentReply {
+  EdgeAgentReply({required this.text, required this.snapshot});
+
+  String text;
+
+  String snapshot;
+
+  List<Object?> _toList() {
+    return <Object?>[text, snapshot];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static EdgeAgentReply decode(Object result) {
+    result as List<Object?>;
+    return EdgeAgentReply(
+      text: result[0]! as String,
+      snapshot: result[1]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! EdgeAgentReply || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(text, other.text) &&
+        _deepEquals(snapshot, other.snapshot);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'EdgeAgentReply(text: $text, snapshot: $snapshot)';
   }
 }
 
@@ -374,26 +603,41 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    } else if (value is EdgeGenAIAvailability) {
+    } else if (value is EdgeAvailability) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    } else if (value is EdgeGenAIFeature) {
+    } else if (value is EdgeFeature) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    } else if (value is EdgeGenAIRewriteStyle) {
+    } else if (value is EdgeRewriteStyle) {
       buffer.putUint8(131);
       writeValue(buffer, value.index);
-    } else if (value is EdgeGenAIDownloadStatus) {
+    } else if (value is EdgeDownloadStatus) {
       buffer.putUint8(132);
       writeValue(buffer, value.index);
-    } else if (value is EdgeGenAIToolDefinition) {
+    } else if (value is EdgeDecisionKind) {
       buffer.putUint8(133);
-      writeValue(buffer, value.encode());
-    } else if (value is EdgeGenAIGenerationOptions) {
+      writeValue(buffer, value.index);
+    } else if (value is EdgeToolDefinition) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is EdgeGenAIDownloadProgress) {
+    } else if (value is EdgeGenerationOptions) {
       buffer.putUint8(135);
+      writeValue(buffer, value.encode());
+    } else if (value is EdgeDownloadProgress) {
+      buffer.putUint8(136);
+      writeValue(buffer, value.encode());
+    } else if (value is EdgeDecisionResult) {
+      buffer.putUint8(137);
+      writeValue(buffer, value.encode());
+    } else if (value is EdgeWord) {
+      buffer.putUint8(138);
+      writeValue(buffer, value.encode());
+    } else if (value is EdgeTranscript) {
+      buffer.putUint8(139);
+      writeValue(buffer, value.encode());
+    } else if (value is EdgeAgentReply) {
+      buffer.putUint8(140);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -405,22 +649,33 @@ class _PigeonCodec extends StandardMessageCodec {
     switch (type) {
       case 129:
         final value = readValue(buffer) as int?;
-        return value == null ? null : EdgeGenAIAvailability.values[value];
+        return value == null ? null : EdgeAvailability.values[value];
       case 130:
         final value = readValue(buffer) as int?;
-        return value == null ? null : EdgeGenAIFeature.values[value];
+        return value == null ? null : EdgeFeature.values[value];
       case 131:
         final value = readValue(buffer) as int?;
-        return value == null ? null : EdgeGenAIRewriteStyle.values[value];
+        return value == null ? null : EdgeRewriteStyle.values[value];
       case 132:
         final value = readValue(buffer) as int?;
-        return value == null ? null : EdgeGenAIDownloadStatus.values[value];
+        return value == null ? null : EdgeDownloadStatus.values[value];
       case 133:
-        return EdgeGenAIToolDefinition.decode(readValue(buffer)!);
+        final value = readValue(buffer) as int?;
+        return value == null ? null : EdgeDecisionKind.values[value];
       case 134:
-        return EdgeGenAIGenerationOptions.decode(readValue(buffer)!);
+        return EdgeToolDefinition.decode(readValue(buffer)!);
       case 135:
-        return EdgeGenAIDownloadProgress.decode(readValue(buffer)!);
+        return EdgeGenerationOptions.decode(readValue(buffer)!);
+      case 136:
+        return EdgeDownloadProgress.decode(readValue(buffer)!);
+      case 137:
+        return EdgeDecisionResult.decode(readValue(buffer)!);
+      case 138:
+        return EdgeWord.decode(readValue(buffer)!);
+      case 139:
+        return EdgeTranscript.decode(readValue(buffer)!);
+      case 140:
+        return EdgeAgentReply.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -431,11 +686,11 @@ const StandardMethodCodec pigeonMethodCodec = StandardMethodCodec(
   _PigeonCodec(),
 );
 
-class EdgeGenAIHostApi {
-  /// Constructor for [EdgeGenAIHostApi]. The [binaryMessenger] named argument is
+class EdgeHostApi {
+  /// Constructor for [EdgeHostApi]. The [binaryMessenger] named argument is
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
-  EdgeGenAIHostApi({
+  EdgeHostApi({
     BinaryMessenger? binaryMessenger,
     String messageChannelSuffix = '',
   }) : pigeonVar_binaryMessenger = binaryMessenger,
@@ -448,11 +703,9 @@ class EdgeGenAIHostApi {
 
   final String pigeonVar_messageChannelSuffix;
 
-  Future<EdgeGenAIAvailability> checkAvailability(
-    EdgeGenAIFeature feature,
-  ) async {
+  Future<EdgeAvailability> checkAvailability(EdgeFeature feature) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.checkAvailability$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.checkAvailability$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -468,33 +721,107 @@ class EdgeGenAIHostApi {
       pigeonVar_channelName,
       isNullValid: false,
     );
-    return pigeonVar_replyValue! as EdgeGenAIAvailability;
+    return pigeonVar_replyValue! as EdgeAvailability;
+  }
+
+  Future<int> getContextSize() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.getContextSize$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as int;
+  }
+
+  Future<Uint8List> saveConversation(String sessionId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.saveConversation$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[sessionId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as Uint8List;
+  }
+
+  Future<void> restoreConversation(String sessionId, Uint8List snapshot) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.restoreConversation$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[sessionId, snapshot],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  Future<void> compactHistory(String sessionId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.compactHistory$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[sessionId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Stores the request for the next `generateContentChunk` event channel
   /// subscription to use.
   ///
-  /// [sessionId] identifies the `EdgeGenAIPrompt` instance making the call,
-  /// so each instance gets its own isolated conversation when [useMemory]
-  /// is true; when false, it's a stateless, one-off call that neither reads
-  /// nor updates that instance's remembered conversation. [image] is an
-  /// optional encoded image (for example PNG or JPEG bytes) sent to the
-  /// model alongside [prompt]. [tools] describes the tools the model may
-  /// call during generation; when it does, the platform side invokes the
-  /// matching Dart executor through `EdgeGenAIToolExecutorApi.callTool`.
+  /// Only Agent requests retain history. Prompt requests use a fresh context.
+  /// [sessionId] scopes cancellation and tool callbacks to the caller.
   ///
   /// Event channels can't carry parameters, so callers must invoke this
   /// immediately before listening to the `generateContentChunk` stream.
   Future<void> startGenerateContent(
     String sessionId,
     String prompt,
-    EdgeGenAIGenerationOptions? options,
+    EdgeGenerationOptions? options,
     bool useMemory,
     Uint8List? image,
-    List<EdgeGenAIToolDefinition> tools,
+    List<EdgeToolDefinition> tools,
   ) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.startGenerateContent$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.startGenerateContent$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -516,7 +843,7 @@ class EdgeGenAIHostApi {
   /// instance's next `generateContent` call starts a fresh conversation.
   Future<void> resetConversation(String sessionId) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.resetConversation$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.resetConversation$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -534,16 +861,20 @@ class EdgeGenAIHostApi {
     );
   }
 
+  /// Stops the active generation for [sessionId]. It does not clear memory.
   Future<void> stopGeneration(String sessionId) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.stopGeneration$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.stopGeneration$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[sessionId]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[sessionId],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
     _extractReplyValueOrThrow(
       pigeonVar_replyList,
       pigeonVar_channelName,
@@ -554,7 +885,7 @@ class EdgeGenAIHostApi {
   /// Summarizes [text] and returns the summary.
   Future<String> summarize(String text) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.summarize$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.summarize$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -576,7 +907,7 @@ class EdgeGenAIHostApi {
   /// Proofreads [text] and returns the corrected text.
   Future<String> proofread(String text) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.proofread$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.proofread$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -596,9 +927,9 @@ class EdgeGenAIHostApi {
   }
 
   /// Rewrites [text] in the given [style] and returns the rewritten text.
-  Future<String> rewrite(String text, EdgeGenAIRewriteStyle style) async {
+  Future<String> rewrite(String text, EdgeRewriteStyle style) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.rewrite$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.rewrite$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -621,7 +952,7 @@ class EdgeGenAIHostApi {
   /// bytes) and returns the description.
   Future<String> describeImage(Uint8List imageBytes) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.describeImage$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.describeImage$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -643,11 +974,11 @@ class EdgeGenAIHostApi {
 
 /// Calls from the platform side back into Dart, where tool implementations
 /// live.
-abstract class EdgeGenAIToolExecutorApi {
+abstract class EdgeToolExecutorApi {
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
   /// Runs the Dart executor of the tool named [toolName] (registered by the
-  /// `EdgeGenAIPrompt` instance identified by [sessionId]) with the
+  /// `EdgePrompt` instance identified by [sessionId]) with the
   /// JSON-encoded [argumentsJson] the model provided, and returns the
   /// tool's result for the model to continue generating with.
   Future<String> callTool(
@@ -657,7 +988,7 @@ abstract class EdgeGenAIToolExecutorApi {
   );
 
   static void setUp(
-    EdgeGenAIToolExecutorApi? api, {
+    EdgeToolExecutorApi? api, {
     BinaryMessenger? binaryMessenger,
     String messageChannelSuffix = '',
   }) {
@@ -666,7 +997,7 @@ abstract class EdgeGenAIToolExecutorApi {
         : '';
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIToolExecutorApi.callTool$messageChannelSuffix',
+        'dev.flutter.pigeon.edge_gen_ai.EdgeToolExecutorApi.callTool$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
@@ -704,88 +1035,88 @@ abstract class EdgeGenAIToolExecutorApi {
 /// On iOS there's nothing for the app to download — Apple Intelligence is
 /// enabled system-wide in Settings — so every download stream immediately
 /// emits a single `completed` event.
-Stream<EdgeGenAIDownloadProgress> promptDownloadProgress({
+Stream<EdgeDownloadProgress> promptDownloadProgress({
   String instanceName = '',
 }) {
   if (instanceName.isNotEmpty) {
     instanceName = '.$instanceName';
   }
   final EventChannel promptDownloadProgressChannel = EventChannel(
-    'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.promptDownloadProgress$instanceName',
+    'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.promptDownloadProgress$instanceName',
     pigeonMethodCodec,
   );
   return promptDownloadProgressChannel.receiveBroadcastStream().map((
     dynamic event,
   ) {
-    return event as EdgeGenAIDownloadProgress;
+    return event as EdgeDownloadProgress;
   });
 }
 
-Stream<EdgeGenAIDownloadProgress> summarizationDownloadProgress({
+Stream<EdgeDownloadProgress> summarizationDownloadProgress({
   String instanceName = '',
 }) {
   if (instanceName.isNotEmpty) {
     instanceName = '.$instanceName';
   }
   final EventChannel summarizationDownloadProgressChannel = EventChannel(
-    'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.summarizationDownloadProgress$instanceName',
+    'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.summarizationDownloadProgress$instanceName',
     pigeonMethodCodec,
   );
   return summarizationDownloadProgressChannel.receiveBroadcastStream().map((
     dynamic event,
   ) {
-    return event as EdgeGenAIDownloadProgress;
+    return event as EdgeDownloadProgress;
   });
 }
 
-Stream<EdgeGenAIDownloadProgress> proofreadingDownloadProgress({
+Stream<EdgeDownloadProgress> proofreadingDownloadProgress({
   String instanceName = '',
 }) {
   if (instanceName.isNotEmpty) {
     instanceName = '.$instanceName';
   }
   final EventChannel proofreadingDownloadProgressChannel = EventChannel(
-    'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.proofreadingDownloadProgress$instanceName',
+    'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.proofreadingDownloadProgress$instanceName',
     pigeonMethodCodec,
   );
   return proofreadingDownloadProgressChannel.receiveBroadcastStream().map((
     dynamic event,
   ) {
-    return event as EdgeGenAIDownloadProgress;
+    return event as EdgeDownloadProgress;
   });
 }
 
-Stream<EdgeGenAIDownloadProgress> rewritingDownloadProgress({
+Stream<EdgeDownloadProgress> rewritingDownloadProgress({
   String instanceName = '',
 }) {
   if (instanceName.isNotEmpty) {
     instanceName = '.$instanceName';
   }
   final EventChannel rewritingDownloadProgressChannel = EventChannel(
-    'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.rewritingDownloadProgress$instanceName',
+    'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.rewritingDownloadProgress$instanceName',
     pigeonMethodCodec,
   );
   return rewritingDownloadProgressChannel.receiveBroadcastStream().map((
     dynamic event,
   ) {
-    return event as EdgeGenAIDownloadProgress;
+    return event as EdgeDownloadProgress;
   });
 }
 
-Stream<EdgeGenAIDownloadProgress> imageDescriptionDownloadProgress({
+Stream<EdgeDownloadProgress> imageDescriptionDownloadProgress({
   String instanceName = '',
 }) {
   if (instanceName.isNotEmpty) {
     instanceName = '.$instanceName';
   }
   final EventChannel imageDescriptionDownloadProgressChannel = EventChannel(
-    'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.imageDescriptionDownloadProgress$instanceName',
+    'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.imageDescriptionDownloadProgress$instanceName',
     pigeonMethodCodec,
   );
   return imageDescriptionDownloadProgressChannel.receiveBroadcastStream().map((
     dynamic event,
   ) {
-    return event as EdgeGenAIDownloadProgress;
+    return event as EdgeDownloadProgress;
   });
 }
 
@@ -794,7 +1125,7 @@ Stream<String> generateContentChunk({String instanceName = ''}) {
     instanceName = '.$instanceName';
   }
   final EventChannel generateContentChunkChannel = EventChannel(
-    'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.generateContentChunk$instanceName',
+    'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.generateContentChunk$instanceName',
     pigeonMethodCodec,
   );
   return generateContentChunkChannel.receiveBroadcastStream().map((
@@ -802,4 +1133,386 @@ Stream<String> generateContentChunk({String instanceName = ''}) {
   ) {
     return event as String;
   });
+}
+
+/// Registered on Android only. Dart checks capabilities before dispatch.
+class EdgeAndroidApi {
+  /// Constructor for [EdgeAndroidApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  EdgeAndroidApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  Future<EdgeAvailability> speechStatus(
+    EdgeFeature feature,
+    String locale,
+    String? target,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.speechStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[feature, locale, target],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as EdgeAvailability;
+  }
+
+  Future<void> download(
+    EdgeFeature feature,
+    String? locale,
+    String? target,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.download$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[feature, locale, target],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  Future<List<double>> embed(String text, int? dimensions) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.embed$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[text, dimensions],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<double>();
+  }
+
+  Future<int> countEmbeddingTokens(String text) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.countEmbeddingTokens$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[text],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as int;
+  }
+
+  Future<EdgeDecisionResult> decide(
+    EdgeDecisionKind kind,
+    String text,
+    String question,
+    List<String> labels,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.decide$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[kind, text, question, labels],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as EdgeDecisionResult;
+  }
+
+  Future<EdgeTranscript> transcribe(String locale, Uint8List pcm) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.transcribe$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[locale, pcm],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as EdgeTranscript;
+  }
+
+  Future<String> translateSpeech(
+    String locale,
+    String target,
+    Uint8List pcm,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.translateSpeech$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[locale, target, pcm],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as String;
+  }
+
+  Future<void> speak(String locale, String text, int requestId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.speak$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[locale, text, requestId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  Future<void> stopSpeech(int requestId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.stopSpeech$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[requestId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  Future<List<String>> appFunctions() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.appFunctions$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return (pigeonVar_replyValue! as List<Object?>).cast<String>();
+  }
+
+  Future<EdgeAgentReply> runAgent(
+    String sessionId,
+    String prompt,
+    String instructions,
+    List<String> functionIds,
+    int? maxTurns,
+    int? compactAfterTurns,
+    String? snapshot,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.runAgent$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel
+        .send(<Object?>[
+          sessionId,
+          prompt,
+          instructions,
+          functionIds,
+          maxTurns,
+          compactAfterTurns,
+          snapshot,
+        ]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as EdgeAgentReply;
+  }
+
+  Future<void> stopAgent(String sessionId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.stopAgent$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[sessionId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+}
+
+abstract class EdgeSpeechEvents {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  void wordStarted(int requestId, int start, int end);
+
+  static void setUp(
+    EdgeSpeechEvents? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) {
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty
+        ? '.$messageChannelSuffix'
+        : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.edge_gen_ai.EdgeSpeechEvents.wordStarted$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final int arg_requestId = args[0]! as int;
+          final int arg_start = args[1]! as int;
+          final int arg_end = args[2]! as int;
+          try {
+            api.wordStarted(arg_requestId, arg_start, arg_end);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+  }
+}
+
+abstract class EdgeAgentEvents {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  void text(String requestId, String cumulativeText);
+
+  static void setUp(
+    EdgeAgentEvents? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) {
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty
+        ? '.$messageChannelSuffix'
+        : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.edge_gen_ai.EdgeAgentEvents.text$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final String arg_requestId = args[0]! as String;
+          final String arg_cumulativeText = args[1]! as String;
+          try {
+            api.text(arg_requestId, arg_cumulativeText);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+  }
 }

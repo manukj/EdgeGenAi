@@ -7,11 +7,10 @@ import 'package:edge_gen_ai/edge_gen_ai_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _ExpensePlatform extends EdgeGenAIPlatform {
+class _ExpensePlatform extends EdgePlatform {
   @override
-  Future<EdgeGenAIAvailability> checkAvailability(
-    EdgeGenAIFeature feature,
-  ) async => EdgeGenAIAvailability.available;
+  Future<EdgeAvailability> checkAvailability(EdgeFeature feature) async =>
+      EdgeAvailability.available;
 
   @override
   Future<void> stopGeneration(String sessionId) async {}
@@ -20,10 +19,10 @@ class _ExpensePlatform extends EdgeGenAIPlatform {
   Stream<String> generateContent(
     String sessionId,
     String prompt, {
-    EdgeGenAIGenerationOptions? options,
+    EdgeGenerationOptions? options,
     bool useMemory = false,
     Uint8List? image,
-    List<EdgeGenAITool> tools = const [],
+    List<EdgeTool> tools = const [],
   }) async* {
     final summary = prompt.contains('spent');
     final tool = tools.singleWhere(
@@ -36,12 +35,12 @@ class _ExpensePlatform extends EdgeGenAIPlatform {
 }
 
 void main() {
-  late EdgeGenAIPlatform previousPlatform;
+  late EdgePlatform previousPlatform;
   setUp(() {
-    previousPlatform = EdgeGenAIPlatform.instance;
-    EdgeGenAIPlatform.instance = _ExpensePlatform();
+    previousPlatform = EdgePlatform.instance;
+    EdgePlatform.instance = _ExpensePlatform();
   });
-  tearDown(() => EdgeGenAIPlatform.instance = previousPlatform);
+  tearDown(() => EdgePlatform.instance = previousPlatform);
 
   testWidgets('example button opens the tracker', (tester) async {
     await tester.pumpWidget(

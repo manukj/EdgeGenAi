@@ -1,3 +1,5 @@
+@file:OptIn(com.google.mlkit.genai.common.ExperimentalGenAiApi::class)
+
 package com.manukj.edge_gen_ai
 
 import android.content.Context
@@ -14,12 +16,16 @@ import com.google.mlkit.genai.imagedescription.ImageDescriber
 import com.google.mlkit.genai.imagedescription.ImageDescriberOptions
 import com.google.mlkit.genai.imagedescription.ImageDescription
 import com.google.mlkit.genai.imagedescription.ImageDescriptionRequest
+import com.google.mlkit.genai.prompt.Candidate
+import com.google.mlkit.genai.prompt.Feature
+import com.google.mlkit.genai.prompt.SystemInstruction
+import com.google.mlkit.genai.schema.tools.FunctionDeclaration
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.ImagePart
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.TypedCandidate
-import com.google.mlkit.genai.prompt.generateContentRequest
+import com.google.mlkit.genai.prompt.GenerateContentRequest
 import com.google.mlkit.genai.prompt.generateTypedContentRequest
 import com.google.mlkit.genai.proofreading.Proofreader
 import com.google.mlkit.genai.proofreading.ProofreaderOptions
@@ -34,8 +40,6 @@ import com.google.mlkit.genai.summarization.SummarizationRequest
 import com.google.mlkit.genai.summarization.Summarizer
 import com.google.mlkit.genai.summarization.SummarizerOptions
 import io.flutter.embedding.engine.plugins.FlutterPlugin
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,14 +54,14 @@ import kotlinx.coroutines.launch
 private class PendingGenerateContentRequest(
         val sessionId: String,
         val prompt: String,
-        val options: EdgeGenAIGenerationOptions?,
+        val options: EdgeGenerationOptions?,
         val useMemory: Boolean,
         val image: ByteArray?,
-        val tools: List<EdgeGenAIToolDefinition>
+        val tools: List<EdgeToolDefinition>
 )
 
 /** Runs a suspending operation and forwards its success or failure to Pigeon. */
-private fun <T> CoroutineScope.launchWithResult(
+internal fun <T> CoroutineScope.launchWithResult(
         callback: (Result<T>) -> Unit,
         operation: suspend () -> T
 ) {
@@ -71,15 +75,15 @@ private fun <T> CoroutineScope.launchWithResult(
 }
 
 /** Emits one consistently shaped download-progress event. */
-private fun PigeonEventSink<EdgeGenAIDownloadProgress>.sendProgress(
-        status: EdgeGenAIDownloadStatus,
+private fun PigeonEventSink<EdgeDownloadProgress>.sendProgress(
+        status: EdgeDownloadStatus,
         bytesDownloaded: Long? = null
 ) {
-    success(EdgeGenAIDownloadProgress(status, bytesDownloaded))
+    success(EdgeDownloadProgress(status, bytesDownloaded))
 }
 
 /** EdgeGenAIPlugin */
-class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
+class EdgeGenAIPlugin : FlutterPlugin, EdgeHostApi {
     private var pluginBinding: FlutterPlugin.FlutterPluginBinding? = null
     private val scope = CoroutineScope(Dispatchers.Main)
     private val context: Context
@@ -100,9 +104,12 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
                         .build()
         )
     }
-    private val imageDescriber: ImageDescriber by lazy {
-        ImageDescription.getClient(ImageDescriberOptions.builder(context).build())
-    }
+    private var imageClient: ImageDescriber? = null
+    private val imageDescriber: ImageDescriber
+        get() = imageClient ?: ImageDescription.getClient(
+            ImageDescriberOptions.builder().build()
+        ).also { imageClient = it }
+    private lateinit var androidFeatures: AndroidFeatures
 
     // The rewriting feature's model is shared across styles, so any style
     // works for availability checks and downloads; inference clients are
@@ -116,14 +123,18 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
     }
 
     private var pendingRequest: PendingGenerateContentRequest? = null
-    private var generateContentStreamHandler: EdgeGenAIGenerateContentStreamHandler? = null
+    private var generateContentStreamHandler: EdgeGenerateContentStreamHandler? = null
 
     // RAM-only snapshots, isolated by the Dart prompt instance's session id.
     private val histories = mutableMapOf<String, ConversationHistory>()
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         pluginBinding = flutterPluginBinding
-        EdgeGenAIHostApi.setUp(flutterPluginBinding.binaryMessenger, this)
+        EdgeHostApi.setUp(flutterPluginBinding.binaryMessenger, this)
+        androidFeatures = AndroidFeatures(context, scope, generativeModel,
+            EdgeSpeechEvents(flutterPluginBinding.binaryMessenger),
+            EdgeAgentEvents(flutterPluginBinding.binaryMessenger), flutterPluginBinding.binaryMessenger)
+        EdgeAndroidApi.setUp(flutterPluginBinding.binaryMessenger, androidFeatures)
         PromptDownloadProgressStreamHandler.register(
                 flutterPluginBinding.binaryMessenger,
                 PromptDownloadStreamHandler(scope, generativeModel),
@@ -145,11 +156,11 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
                 ImageDescriptionDownloadStreamHandler(scope) { imageDescriber },
         )
         generateContentStreamHandler =
-                EdgeGenAIGenerateContentStreamHandler(
+                EdgeGenerateContentStreamHandler(
                         scope,
                         generativeModel,
                         histories,
-                        EdgeGenAIToolExecutorApi(flutterPluginBinding.binaryMessenger),
+                        EdgeToolExecutorApi(flutterPluginBinding.binaryMessenger),
                         context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
                 ) { pendingRequest.also { pendingRequest = null } }
         GenerateContentChunkStreamHandler.register(
@@ -159,36 +170,49 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
     }
 
     override fun checkAvailability(
-            feature: EdgeGenAIFeature,
-            callback: (Result<EdgeGenAIAvailability>) -> Unit
+            feature: EdgeFeature,
+            callback: (Result<EdgeAvailability>) -> Unit
     ) {
         scope.launchWithResult(callback) {
             val status =
                     when (feature) {
-                        EdgeGenAIFeature.PROMPT -> generativeModel.checkStatus()
-                        EdgeGenAIFeature.SUMMARIZATION -> summarizer.checkFeatureStatus().await()
-                        EdgeGenAIFeature.PROOFREADING -> proofreader.checkFeatureStatus().await()
-                        EdgeGenAIFeature.REWRITING ->
+                        EdgeFeature.PROMPT -> generativeModel.checkStatus()
+                        EdgeFeature.SUMMARIZATION -> summarizer.checkFeatureStatus().await()
+                        EdgeFeature.PROOFREADING -> proofreader.checkFeatureStatus().await()
+                        EdgeFeature.REWRITING ->
                                 rewriterForLifecycle.checkFeatureStatus().await()
-                        EdgeGenAIFeature.IMAGE_DESCRIPTION ->
+                        EdgeFeature.IMAGE_DESCRIPTION ->
                                 imageDescriber.checkFeatureStatus().await()
+                        else -> androidFeatures.status(feature)
                     }
-            when (status) {
-                FeatureStatus.AVAILABLE -> EdgeGenAIAvailability.AVAILABLE
-                FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING ->
-                        EdgeGenAIAvailability.DOWNLOADABLE
-                else -> EdgeGenAIAvailability.UNAVAILABLE
-            }
+            availability(status)
+        }
+    }
+
+    override fun getContextSize(callback: (Result<Long>) -> Unit) {
+        scope.launchWithResult(callback) { generativeModel.getTokenLimit().toLong() }
+    }
+
+    override fun saveConversation(sessionId: String) =
+        (histories[sessionId] ?: ConversationHistory()).snapshot()
+
+    override fun restoreConversation(sessionId: String, snapshot: ByteArray) {
+        histories[sessionId] = ConversationHistory.restore(snapshot)
+    }
+
+    override fun compactHistory(sessionId: String, callback: (Result<Unit>) -> Unit) {
+        scope.launchWithResult(callback) {
+            requireNotNull(generateContentStreamHandler).compact(sessionId)
         }
     }
 
     override fun startGenerateContent(
             sessionId: String,
             prompt: String,
-            options: EdgeGenAIGenerationOptions?,
+            options: EdgeGenerationOptions?,
             useMemory: Boolean,
             image: ByteArray?,
-            tools: List<EdgeGenAIToolDefinition>
+            tools: List<EdgeToolDefinition>
     ) {
         pendingRequest =
                 PendingGenerateContentRequest(sessionId, prompt, options, useMemory, image, tools)
@@ -218,17 +242,17 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
 
     override fun rewrite(
             text: String,
-            style: EdgeGenAIRewriteStyle,
+            style: EdgeRewriteStyle,
             callback: (Result<String>) -> Unit
     ) {
         val outputType =
                 when (style) {
-                    EdgeGenAIRewriteStyle.REPHRASE -> RewriterOptions.OutputType.REPHRASE
-                    EdgeGenAIRewriteStyle.ELABORATE -> RewriterOptions.OutputType.ELABORATE
-                    EdgeGenAIRewriteStyle.EMOJIFY -> RewriterOptions.OutputType.EMOJIFY
-                    EdgeGenAIRewriteStyle.SHORTEN -> RewriterOptions.OutputType.SHORTEN
-                    EdgeGenAIRewriteStyle.FRIENDLY -> RewriterOptions.OutputType.FRIENDLY
-                    EdgeGenAIRewriteStyle.PROFESSIONAL -> RewriterOptions.OutputType.PROFESSIONAL
+                    EdgeRewriteStyle.REPHRASE -> RewriterOptions.OutputType.REPHRASE
+                    EdgeRewriteStyle.ELABORATE -> RewriterOptions.OutputType.ELABORATE
+                    EdgeRewriteStyle.EMOJIFY -> RewriterOptions.OutputType.EMOJIFY
+                    EdgeRewriteStyle.SHORTEN -> RewriterOptions.OutputType.SHORTEN
+                    EdgeRewriteStyle.FRIENDLY -> RewriterOptions.OutputType.FRIENDLY
+                    EdgeRewriteStyle.PROFESSIONAL -> RewriterOptions.OutputType.PROFESSIONAL
                 }
         scope.launchWithResult(callback) {
             val rewriter =
@@ -267,11 +291,15 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        androidFeatures.detach()
         scope.coroutineContext.cancelChildren()
+        EdgeAndroidApi.setUp(binding.binaryMessenger, null)
+        imageClient?.close()
+        imageClient = null
         histories.clear()
         pendingRequest = null
         generateContentStreamHandler = null
-        pluginBinding?.let { EdgeGenAIHostApi.setUp(it.binaryMessenger, null) }
+        pluginBinding?.let { EdgeHostApi.setUp(it.binaryMessenger, null) }
         pluginBinding = null
     }
 }
@@ -281,19 +309,19 @@ private class PromptDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val generativeModel: GenerativeModel
 ) : PromptDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         scope.launch {
             generativeModel.download().collect { status ->
                 when (status) {
                     is DownloadStatus.DownloadStarted ->
-                            sink.sendProgress(EdgeGenAIDownloadStatus.STARTED)
+                            sink.sendProgress(EdgeDownloadStatus.STARTED)
                     is DownloadStatus.DownloadProgress ->
                             sink.sendProgress(
-                                    EdgeGenAIDownloadStatus.IN_PROGRESS,
+                                    EdgeDownloadStatus.IN_PROGRESS,
                                     status.totalBytesDownloaded,
                             )
                     is DownloadStatus.DownloadCompleted -> {
-                        sink.sendProgress(EdgeGenAIDownloadStatus.COMPLETED)
+                        sink.sendProgress(EdgeDownloadStatus.COMPLETED)
                         sink.endOfStream()
                     }
                     is DownloadStatus.DownloadFailed ->
@@ -314,14 +342,14 @@ private class PromptDownloadStreamHandler(
  */
 private fun downloadFeatureInto(
         scope: CoroutineScope,
-        sink: PigeonEventSink<EdgeGenAIDownloadProgress>,
+        sink: PigeonEventSink<EdgeDownloadProgress>,
         checkStatus: suspend () -> Int,
         download: (DownloadCallback) -> Unit
 ) {
     scope.launch {
         try {
             if (checkStatus() == FeatureStatus.AVAILABLE) {
-                sink.sendProgress(EdgeGenAIDownloadStatus.COMPLETED)
+                sink.sendProgress(EdgeDownloadStatus.COMPLETED)
                 sink.endOfStream()
                 return@launch
             }
@@ -334,13 +362,13 @@ private fun downloadFeatureInto(
         download(
                 object : DownloadCallback {
                     override fun onDownloadStarted(bytesToDownload: Long) {
-                        scope.launch { sink.sendProgress(EdgeGenAIDownloadStatus.STARTED) }
+                        scope.launch { sink.sendProgress(EdgeDownloadStatus.STARTED) }
                     }
 
                     override fun onDownloadProgress(totalBytesDownloaded: Long) {
                         scope.launch {
                             sink.sendProgress(
-                                    EdgeGenAIDownloadStatus.IN_PROGRESS,
+                                    EdgeDownloadStatus.IN_PROGRESS,
                                     totalBytesDownloaded,
                             )
                         }
@@ -348,7 +376,7 @@ private fun downloadFeatureInto(
 
                     override fun onDownloadCompleted() {
                         scope.launch {
-                            sink.sendProgress(EdgeGenAIDownloadStatus.COMPLETED)
+                            sink.sendProgress(EdgeDownloadStatus.COMPLETED)
                             sink.endOfStream()
                         }
                     }
@@ -365,7 +393,7 @@ private class SummarizationDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val summarizer: () -> Summarizer
 ) : SummarizationDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         downloadFeatureInto(
                 scope,
                 sink,
@@ -379,7 +407,7 @@ private class ProofreadingDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val proofreader: () -> Proofreader
 ) : ProofreadingDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         downloadFeatureInto(
                 scope,
                 sink,
@@ -393,7 +421,7 @@ private class RewritingDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val rewriter: () -> Rewriter
 ) : RewritingDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         downloadFeatureInto(
                 scope,
                 sink,
@@ -407,7 +435,7 @@ private class ImageDescriptionDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val imageDescriber: () -> ImageDescriber
 ) : ImageDescriptionDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         downloadFeatureInto(
                 scope,
                 sink,
@@ -421,23 +449,19 @@ private class ImageDescriptionDownloadStreamHandler(
  * Starts generation for the request stashed via `startGenerateContent` when Flutter starts
  * listening, and streams the cumulative response text as it's generated.
  *
- * When the request carries tools, generation asks the model for one [ToolDecision]. The selected
- * Dart tool runs via [EdgeGenAIToolExecutorApi], and its result is emitted directly as a single
- * event. If no tool is selected, the model's answer is emitted instead. Devices without ML Kit's
- * structured-output feature use a validated JSON decision from the text fallback.
+ * Prompt uses native one-shot functions. Managed Agent decisions use structured output
+ * or validated JSON, with results added to the history before the next decision.
  */
-private class EdgeGenAIGenerateContentStreamHandler(
+private class EdgeGenerateContentStreamHandler(
         private val scope: CoroutineScope,
         private val generativeModel: GenerativeModel,
         private val histories: MutableMap<String, ConversationHistory>,
-        private val toolExecutorApi: EdgeGenAIToolExecutorApi,
+        private val toolExecutorApi: EdgeToolExecutorApi,
         private val debugLoggingEnabled: Boolean,
         private val takePendingRequest: () -> PendingGenerateContentRequest?
 ) : GenerateContentChunkStreamHandler() {
     private companion object {
-        // Conservative input budget for genai-prompt beta4 (under 4,000 tokens).
-        const val INPUT_TOKEN_BUDGET = 3500
-        const val LOG_TAG = "EdgeGenAI"
+        const val LOG_TAG = "Edge"
         // Keep payloads below Logcat's per-entry limit, including multibyte text.
         const val LOG_CHUNK_SIZE = 1000
     }
@@ -498,10 +522,10 @@ private class EdgeGenAIGenerateContentStreamHandler(
             sink.error("invalid_image", "The image bytes couldn't be decoded.", null)
             return
         }
+        activeSessionId = request.sessionId
+        activeSink = sink
         generationJob =
                 scope.launch {
-                    activeSessionId = request.sessionId
-                    activeSink = sink
                     val startedAt = SystemClock.elapsedRealtime()
                     try {
                         debugLog(request.sessionId, "Request") {
@@ -510,48 +534,32 @@ private class EdgeGenAIGenerateContentStreamHandler(
                                     "maxOutputTokens=${request.options?.maxOutputTokens}, " +
                                     "tools=${request.tools.map { it.name }}\nprompt=${request.prompt}"
                         }
-                        val structuredToolsAvailable =
-                                request.tools.isNotEmpty() &&
-                                        generativeModel.isStructuredOutputFeatureAvailable()
-                        if (request.useMemory) {
-                            tokenLimit = generativeModel.getTokenLimit()
+                        val features = if (request.tools.isEmpty()) emptyList()
+                            else generativeModel.getAvailableFeatures()
+                        val nativeTools = if (!request.useMemory && Feature.FUNCTION_CALLING in features)
+                            request.tools.map { it.declaration() } else emptyList()
+                        check(request.useMemory || request.tools.isEmpty() || nativeTools.isNotEmpty()) {
+                            "One-shot tools require native function calling."
                         }
-                        val summaryOptions = EdgeGenAIGenerationOptions(temperature = 0.0)
-                        val summarizer =
-                                ConversationSummarizer(
-                                        fits = { text -> fitsBudget(text, null, summaryOptions) },
-                                        generate = { text ->
-                                            debugLog(request.sessionId, "Summary model request") { text }
-                                            val result = StringBuilder()
-                                            generativeModel.generateContentStream(
-                                                            buildGenerateRequest(
-                                                                    text,
-                                                                    null,
-                                                                    summaryOptions
-                                                            )
-                                                    )
-                                                    .collect {
-                                                        result.append(it.candidates.first().text)
-                                                    }
-                                            debugLog(request.sessionId, "Summary model response") { result.toString() }
-                                            result.toString()
-                                        },
-                                )
+                        val structuredToolsAvailable = request.useMemory &&
+                            Feature.STRUCTURED_OUTPUT in features
+                        if (request.useMemory) tokenLimit = generativeModel.getTokenLimit()
                         val prepared =
                                 history?.prepare(
                                         request.prompt,
                                         fits = { text ->
                                             fitsBudget(
-                                                    withTools(request, text),
+                                                    if (nativeTools.isEmpty()) withTools(request, text, structuredToolsAvailable) else text,
                                                     bitmap,
                                                     request.options,
-                                                    request.tools.isNotEmpty()
+                                                    structuredToolsAvailable, nativeTools
                                             )
                                         },
                                         summarize = summarizer::summarize,
                                 )
                         val promptWithHistory =
                                 prepared?.buildPrompt(request.prompt) ?: request.prompt
+                        val toolTurn = ToolTurn(request.tools)
                         val finalText =
                                 if (request.tools.isEmpty()) {
                                     generateText(request, promptWithHistory, bitmap) { text ->
@@ -564,6 +572,7 @@ private class EdgeGenAIGenerateContentStreamHandler(
                                             bitmap,
                                             sink,
                                             structuredToolsAvailable,
+                                            nativeTools, toolTurn,
                                     )
                                 }
                         currentCoroutineContext().ensureActive()
@@ -573,7 +582,7 @@ private class EdgeGenAIGenerateContentStreamHandler(
                         // Reset during inference removes the snapshot: never resurrect it.
                         if (prepared != null && histories[request.sessionId] === history) {
                             histories[request.sessionId] =
-                                    prepared.append(request.prompt, finalText)
+                                    prepared.append(request.prompt, toolTurn.transcript + finalText)
                         }
                         sink.endOfStream()
                     } catch (e: CancellationException) {
@@ -584,6 +593,7 @@ private class EdgeGenAIGenerateContentStreamHandler(
                     } catch (e: Exception) {
                         debugError(request.sessionId, "Generation failed after ${SystemClock.elapsedRealtime() - startedAt}ms", e)
                         sink.error("generate_content_failed", e.message, null)
+                        sink.endOfStream()
                     } finally {
                         if (activeSessionId == request.sessionId) {
                             activeSessionId = null
@@ -594,18 +604,43 @@ private class EdgeGenAIGenerateContentStreamHandler(
                 }
     }
 
-    private fun withTools(request: PendingGenerateContentRequest, prompt: String): String =
-            if (request.tools.isEmpty()) prompt
-            else ToolPrompting.buildToolPreamble(request.tools) + "\n\nUser request: " + prompt
+    private val summaryOptions = EdgeGenerationOptions(temperature = 0.0)
+    private val summarizer = ConversationSummarizer(
+        fits = { fitsBudget(it, null, summaryOptions) },
+        generate = { text ->
+            generativeModel.generateContent(buildGenerateRequest(text, null, summaryOptions))
+                .candidates.first().text
+        },
+    )
+
+    suspend fun compact(id: String) {
+        val history = histories[id] ?: return
+        if (history.turns.isEmpty()) return
+        check(generationJob?.isActive != true) { "Wait for generation to finish." }
+        tokenLimit = generativeModel.getTokenLimit()
+        val count = history.turns.size - minOf(2, history.turns.size / 2)
+        val summary = summarizer.summarize(history.summary,
+            history.turns.take(count).joinToString("\n") { it.render() })
+        check(histories[id] === history) { "Conversation changed while compacting." }
+        histories[id] = ConversationHistory(summary, history.turns.drop(count))
+    }
+
+    private fun withTools(request: PendingGenerateContentRequest, prompt: String, structured: Boolean): String {
+        if (request.tools.isEmpty()) return prompt
+        val instructions = if (structured) ToolPrompting.buildToolPreamble(request.tools)
+            else ToolPrompting.buildTextFallbackPreamble(request.tools)
+        return "$instructions\n\nUser request: $prompt"
+    }
 
     private suspend fun fitsBudget(
             prompt: String,
             bitmap: Bitmap?,
-            options: EdgeGenAIGenerationOptions?,
+            options: EdgeGenerationOptions?,
             structured: Boolean = false,
+            nativeTools: List<FunctionDeclaration> = emptyList(),
     ): Boolean {
-        val input = buildGenerateRequest(prompt, bitmap, options)
-        val budget = minOf(INPUT_TOKEN_BUDGET, tokenLimit - input.maxOutputTokens)
+        val input = buildGenerateRequest(prompt, bitmap, options, nativeTools)
+        val budget = tokenLimit - input.maxOutputTokens
         if (budget <= 0) return false
         val count =
                 if (structured) {
@@ -640,28 +675,57 @@ private class EdgeGenAIGenerateContentStreamHandler(
         return cumulativeText.toString()
     }
 
-    /** Generates one tool decision and returns the selected tool's result directly. */
+    /** Only the managed Agent continues generation after receiving a tool result. */
     private suspend fun generateToolResponse(
             request: PendingGenerateContentRequest,
             prompt: String,
             bitmap: Bitmap?,
             sink: PigeonEventSink<String>,
             structuredOutput: Boolean,
+            nativeTools: List<FunctionDeclaration>,
+            toolTurn: ToolTurn,
     ): String {
-        val toolInstructions =
-                if (structuredOutput) ToolPrompting.buildToolPreamble(request.tools)
-                else ToolPrompting.buildTextFallbackPreamble(request.tools)
-        val decisionPrompt = "$toolInstructions\n\nUser request: $prompt"
+        val answer = toolTurn.run(
+            managed = request.useMemory,
+            decide = { history ->
+                decide(request, prompt + history, bitmap, structuredOutput, nativeTools)
+            },
+            execute = { call ->
+                callDartTool(request.sessionId, call.toolName, call.argumentsJson)
+            },
+        )
+        currentCoroutineContext().ensureActive()
+        sink.success(answer)
+        return answer
+    }
+
+    private suspend fun decide(
+        request: PendingGenerateContentRequest,
+        prompt: String,
+        bitmap: Bitmap?,
+        structuredOutput: Boolean,
+        nativeTools: List<FunctionDeclaration>,
+    ): ToolDecision {
+        val decisionPrompt = if (nativeTools.isEmpty()) withTools(request, prompt, structuredOutput) else prompt
         currentCoroutineContext().ensureActive()
         if (request.useMemory) {
-            check(fitsBudget(decisionPrompt, bitmap, request.options, structured = structuredOutput)) {
+            check(fitsBudget(decisionPrompt, bitmap, request.options, structured = structuredOutput, nativeTools = nativeTools)) {
                 "The tool request including its output schema exceeds the input budget."
             }
         }
         debugLog(request.sessionId, "Tool model request") {
             "structuredOutput=$structuredOutput\n$decisionPrompt"
         }
-        val decision = if (structuredOutput) {
+        return if (nativeTools.isNotEmpty()) {
+            val candidate = generativeModel.generateContent(
+                buildGenerateRequest(prompt, bitmap, request.options, nativeTools)
+            ).candidates.first()
+            check(candidate.finishReason == Candidate.FinishReason.STOP) { "Incomplete tool response." }
+            // Preserve the one-callback contract. Never replay a failed native call.
+            check(candidate.functionCalls.size <= 1) { "Expected at most one tool call." }
+            candidate.functionCalls.firstOrNull()?.toDecision()
+                ?: ToolDecision("answer", "", "{}", candidate.text)
+        } else if (structuredOutput) {
             val typedRequest = generateTypedContentRequest(
                     buildGenerateRequest(decisionPrompt, bitmap, request.options), ToolDecision::class)
             val candidate = generativeModel.generateContent(typedRequest).candidates.firstOrNull()
@@ -681,49 +745,34 @@ private class EdgeGenAIGenerateContentStreamHandler(
             debugLog(request.sessionId, "Tool model response") { response.toString() }
             ToolDecisionParser.parse(response.toString())
         }
-        val toolCall = decision.toolCall(request.tools)
-        currentCoroutineContext().ensureActive()
-        val responseText = if (toolCall == null) decision.answer
-                else callDartTool(request.sessionId, toolCall.toolName, toolCall.argumentsJson)
-        currentCoroutineContext().ensureActive()
-        sink.success(responseText)
-        return responseText
     }
 
-    /**
-     * Runs the tool's Dart implementation and returns its result. Executor failures are returned
-     * directly as error text rather than aborting the whole generation.
-     */
     private suspend fun callDartTool(
             sessionId: String,
             toolName: String,
             argumentsJson: String
-    ): String = suspendCoroutine { continuation ->
+    ): String = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         debugLog(sessionId, "Tool callback request") { "tool=$toolName\narguments=$argumentsJson" }
         toolExecutorApi.callTool(sessionId, toolName, argumentsJson) { result ->
-            val response = result.getOrElse { e ->
-                debugError(sessionId, "Tool callback failed: $toolName", e)
-                "The tool failed with an error: ${e.message}"
-            }
-            debugLog(sessionId, "Tool callback response") { "tool=$toolName\n$response" }
-            continuation.resume(response)
+            if (continuation.isActive) continuation.resumeWith(result)
         }
     }
 
     private fun buildGenerateRequest(
-            prompt: String,
-            bitmap: Bitmap?,
-            options: EdgeGenAIGenerationOptions?
-    ) =
-            if (bitmap != null) {
-                generateContentRequest(ImagePart(bitmap), TextPart(prompt)) {
-                    options?.temperature?.let { temperature = it.toFloat() }
-                    options?.maxOutputTokens?.let { maxOutputTokens = it.toInt() }
-                }
-            } else {
-                generateContentRequest(TextPart(prompt)) {
-                    options?.temperature?.let { temperature = it.toFloat() }
-                    options?.maxOutputTokens?.let { maxOutputTokens = it.toInt() }
-                }
-            }
+        prompt: String,
+        bitmap: Bitmap?,
+        options: EdgeGenerationOptions?,
+        nativeTools: List<FunctionDeclaration> = emptyList(),
+    ): GenerateContentRequest {
+        val builder = if (bitmap == null)
+            GenerateContentRequest.Builder(TextPart(prompt))
+        else GenerateContentRequest.Builder(ImagePart(bitmap), TextPart(prompt))
+        return builder.apply {
+            options?.temperature?.let { temperature = it.toFloat() }
+            options?.maxOutputTokens?.let { maxOutputTokens = it.toInt() }
+            options?.systemInstructions?.let { systemInstruction = SystemInstruction(it) }
+            if (options?.thinkingMode == true) enableThinking = true
+            if (nativeTools.isNotEmpty()) setTools(nativeTools)
+        }.build()
+    }
 }

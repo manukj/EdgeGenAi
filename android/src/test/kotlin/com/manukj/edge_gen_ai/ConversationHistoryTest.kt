@@ -11,6 +11,17 @@ import kotlinx.coroutines.runBlocking
 
 internal class ConversationHistoryTest {
     @Test
+    fun snapshotRoundTripPreservesSummaryAndRecentTurns() {
+        val history = ConversationHistory("Older facts").append("a\nb", "Answer 🌙")
+        assertEquals(history, ConversationHistory.restore(history.snapshot()))
+        assertEquals(ConversationHistory(), ConversationHistory.restore(ConversationHistory().snapshot()))
+        assertFailsWith<IllegalArgumentException> {
+            ConversationHistory.restore("""{"version":2}""".encodeToByteArray())
+        }
+        assertFailsWith<Exception> { ConversationHistory.restore(byteArrayOf(1, 2)) }
+    }
+
+    @Test
     fun firstAndSecondMessages() = runBlocking {
         val empty = ConversationHistory()
         assertEquals("Hi", empty.buildPrompt("Hi"))

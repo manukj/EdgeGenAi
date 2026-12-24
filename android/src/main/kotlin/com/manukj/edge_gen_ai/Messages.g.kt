@@ -196,7 +196,7 @@ class FlutterError (
 ) : RuntimeException()
 
 /** The availability of an on-device generative AI feature. */
-enum class EdgeGenAIAvailability(val raw: Int) {
+enum class EdgeAvailability(val raw: Int) {
   /** The feature is available and ready to use. */
   AVAILABLE(0),
   /**
@@ -214,7 +214,7 @@ enum class EdgeGenAIAvailability(val raw: Int) {
   UNAVAILABLE(3);
 
   companion object {
-    fun ofRaw(raw: Int): EdgeGenAIAvailability? {
+    fun ofRaw(raw: Int): EdgeAvailability? {
       return values().firstOrNull { it.raw == raw }
     }
   }
@@ -227,32 +227,42 @@ enum class EdgeGenAIAvailability(val raw: Int) {
  * independent availability/download lifecycle; on iOS they all map to the
  * single system Foundation Models availability.
  */
-enum class EdgeGenAIFeature(val raw: Int) {
-  /** The general-purpose prompt feature (`EdgeGenAIPrompt`). */
+enum class EdgeFeature(val raw: Int) {
+  /** The general-purpose prompt feature (`EdgePrompt`). */
   PROMPT(0),
-  /** The text summarization feature (`EdgeGenAISummarizer`). */
+  /** The text summarization feature (`EdgeSummarizer`). */
   SUMMARIZATION(1),
-  /** The proofreading feature (`EdgeGenAIProofreader`). */
+  /** The proofreading feature (`EdgeProofreader`). */
   PROOFREADING(2),
-  /** The text rewriting feature (`EdgeGenAIRewriter`). */
+  /** The text rewriting feature (`EdgeRewriter`). */
   REWRITING(3),
-  /** The image description feature (`EdgeGenAIImageDescriber`). */
-  IMAGE_DESCRIPTION(4);
+  /** The image description feature (`EdgeImageDescriber`). */
+  IMAGE_DESCRIPTION(4),
+  SYSTEM_INSTRUCTIONS(5),
+  NATIVE_FUNCTION_CALLING(6),
+  THINKING_MODE(7),
+  AGENT(8),
+  APP_FUNCTIONS(9),
+  EMBEDDINGS(10),
+  DECISIONS(11),
+  SPEECH_RECOGNITION(12),
+  TEXT_TO_SPEECH(13),
+  SPEECH_TRANSLATION(14);
 
   companion object {
-    fun ofRaw(raw: Int): EdgeGenAIFeature? {
+    fun ofRaw(raw: Int): EdgeFeature? {
       return values().firstOrNull { it.raw == raw }
     }
   }
 }
 
 /**
- * The style `EdgeGenAIRewriter` rewrites text into.
+ * The style `EdgeRewriter` rewrites text into.
  *
  * Matches the output types of Android's ML Kit GenAI Rewriting API; on iOS
  * each style becomes a task-specific instruction to the system model.
  */
-enum class EdgeGenAIRewriteStyle(val raw: Int) {
+enum class EdgeRewriteStyle(val raw: Int) {
   /** Rephrases the text while keeping its meaning and length. */
   REPHRASE(0),
   /** Expands on the text with more detail. */
@@ -267,14 +277,14 @@ enum class EdgeGenAIRewriteStyle(val raw: Int) {
   PROFESSIONAL(5);
 
   companion object {
-    fun ofRaw(raw: Int): EdgeGenAIRewriteStyle? {
+    fun ofRaw(raw: Int): EdgeRewriteStyle? {
       return values().firstOrNull { it.raw == raw }
     }
   }
 }
 
 /** The status of an on-device model download. */
-enum class EdgeGenAIDownloadStatus(val raw: Int) {
+enum class EdgeDownloadStatus(val raw: Int) {
   /** The download has started. */
   STARTED(0),
   /** The download is in progress. */
@@ -283,7 +293,19 @@ enum class EdgeGenAIDownloadStatus(val raw: Int) {
   COMPLETED(2);
 
   companion object {
-    fun ofRaw(raw: Int): EdgeGenAIDownloadStatus? {
+    fun ofRaw(raw: Int): EdgeDownloadStatus? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
+enum class EdgeDecisionKind(val raw: Int) {
+  BOOLEAN(0),
+  CHOICE(1),
+  SCORE(2);
+
+  companion object {
+    fun ofRaw(raw: Int): EdgeDecisionKind? {
       return values().firstOrNull { it.raw == raw }
     }
   }
@@ -292,16 +314,16 @@ enum class EdgeGenAIDownloadStatus(val raw: Int) {
 /**
  * The model-facing description of a tool the app exposes to the model.
  *
- * The tool's implementation stays in Dart (see `EdgeGenAITool.onCall`);
+ * The tool's implementation stays in Dart (see `EdgeTool.onCall`);
  * only this schema crosses to the platform side, which calls back into
- * Dart via `EdgeGenAIToolExecutorApi` when the model invokes the tool.
+ * Dart via `EdgeToolExecutorApi` when the model invokes the tool.
  *
  * The description field is named `descriptionText` (not `description`)
  * because Pigeon reserves `description` for Swift's NSObject property.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
-data class EdgeGenAIToolDefinition (
+data class EdgeToolDefinition (
   /** The tool's unique name. */
   val name: String,
   /** What the tool does, so the model knows when to call it. */
@@ -317,18 +339,18 @@ data class EdgeGenAIToolDefinition (
    * can enforce — is: `type` (string/number/integer/boolean/array/object),
    * `description`, `enum` (strings), `minimum`/`maximum` (numbers),
    * `items`/`minItems`/`maxItems` (arrays), and `properties`/`required`
-   * (objects). The `EdgeGenAIToolSchema` factories in Dart only build
+   * (objects). The `EdgeToolSchema` factories in Dart only build
    * this subset.
    */
   val parametersSchemaJson: String
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): EdgeGenAIToolDefinition {
+    fun fromList(pigeonVar_list: List<Any?>): EdgeToolDefinition {
       val name = pigeonVar_list[0] as String
       val descriptionText = pigeonVar_list[1] as String
       val parametersSchemaJson = pigeonVar_list[2] as String
-      return EdgeGenAIToolDefinition(name, descriptionText, parametersSchemaJson)
+      return EdgeToolDefinition(name, descriptionText, parametersSchemaJson)
     }
   }
   fun toList(): List<Any?> {
@@ -345,7 +367,7 @@ data class EdgeGenAIToolDefinition (
     if (this === other) {
       return true
     }
-    val other = other as EdgeGenAIToolDefinition
+    val other = other as EdgeToolDefinition
     return MessagesPigeonUtils.deepEquals(this.name, other.name) && MessagesPigeonUtils.deepEquals(this.descriptionText, other.descriptionText) && MessagesPigeonUtils.deepEquals(this.parametersSchemaJson, other.parametersSchemaJson)
   }
 
@@ -357,18 +379,22 @@ data class EdgeGenAIToolDefinition (
     return result
   }
   override fun toString(): String {
-    return "EdgeGenAIToolDefinition(name=$name, descriptionText=$descriptionText, parametersSchemaJson=$parametersSchemaJson)"
+    return "EdgeToolDefinition(name=$name, descriptionText=$descriptionText, parametersSchemaJson=$parametersSchemaJson)"
   }
 }
 
 /**
  * Optional parameters controlling how the model generates its response.
  *
- * Only fields supported by both Android and iOS are exposed here.
+ * Check feature availability before enabling optional capabilities.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
-data class EdgeGenAIGenerationOptions (
+data class EdgeGenerationOptions (
+  /** Android only. Enable on devices that report thinkingMode support. */
+  val thinkingMode: Boolean? = null,
+  /** Fixed for the lifetime of a conversation. */
+  val systemInstructions: String? = null,
   /**
    * Controls the randomness of the output. Higher values produce more
    * creative (less predictable) responses.
@@ -379,14 +405,18 @@ data class EdgeGenAIGenerationOptions (
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): EdgeGenAIGenerationOptions {
-      val temperature = pigeonVar_list[0] as Double?
-      val maxOutputTokens = pigeonVar_list[1] as Long?
-      return EdgeGenAIGenerationOptions(temperature, maxOutputTokens)
+    fun fromList(pigeonVar_list: List<Any?>): EdgeGenerationOptions {
+      val thinkingMode = pigeonVar_list[0] as Boolean?
+      val systemInstructions = pigeonVar_list[1] as String?
+      val temperature = pigeonVar_list[2] as Double?
+      val maxOutputTokens = pigeonVar_list[3] as Long?
+      return EdgeGenerationOptions(thinkingMode, systemInstructions, temperature, maxOutputTokens)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
+      thinkingMode,
+      systemInstructions,
       temperature,
       maxOutputTokens,
     )
@@ -398,18 +428,20 @@ data class EdgeGenAIGenerationOptions (
     if (this === other) {
       return true
     }
-    val other = other as EdgeGenAIGenerationOptions
-    return MessagesPigeonUtils.deepEquals(this.temperature, other.temperature) && MessagesPigeonUtils.deepEquals(this.maxOutputTokens, other.maxOutputTokens)
+    val other = other as EdgeGenerationOptions
+    return MessagesPigeonUtils.deepEquals(this.thinkingMode, other.thinkingMode) && MessagesPigeonUtils.deepEquals(this.systemInstructions, other.systemInstructions) && MessagesPigeonUtils.deepEquals(this.temperature, other.temperature) && MessagesPigeonUtils.deepEquals(this.maxOutputTokens, other.maxOutputTokens)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.thinkingMode)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.systemInstructions)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.temperature)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.maxOutputTokens)
     return result
   }
   override fun toString(): String {
-    return "EdgeGenAIGenerationOptions(temperature=$temperature, maxOutputTokens=$maxOutputTokens)"
+    return "EdgeGenerationOptions(thinkingMode=$thinkingMode, systemInstructions=$systemInstructions, temperature=$temperature, maxOutputTokens=$maxOutputTokens)"
   }
 }
 
@@ -418,21 +450,21 @@ data class EdgeGenAIGenerationOptions (
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
-data class EdgeGenAIDownloadProgress (
+data class EdgeDownloadProgress (
   /** The current status of the download. */
-  val status: EdgeGenAIDownloadStatus,
+  val status: EdgeDownloadStatus,
   /**
    * The total number of bytes downloaded so far. Only populated when
-   * [status] is [EdgeGenAIDownloadStatus.inProgress].
+   * [status] is [EdgeDownloadStatus.inProgress].
    */
   val bytesDownloaded: Long? = null
 )
  {
   companion object {
-    fun fromList(pigeonVar_list: List<Any?>): EdgeGenAIDownloadProgress {
-      val status = pigeonVar_list[0] as EdgeGenAIDownloadStatus
+    fun fromList(pigeonVar_list: List<Any?>): EdgeDownloadProgress {
+      val status = pigeonVar_list[0] as EdgeDownloadStatus
       val bytesDownloaded = pigeonVar_list[1] as Long?
-      return EdgeGenAIDownloadProgress(status, bytesDownloaded)
+      return EdgeDownloadProgress(status, bytesDownloaded)
     }
   }
   fun toList(): List<Any?> {
@@ -448,7 +480,7 @@ data class EdgeGenAIDownloadProgress (
     if (this === other) {
       return true
     }
-    val other = other as EdgeGenAIDownloadProgress
+    val other = other as EdgeDownloadProgress
     return MessagesPigeonUtils.deepEquals(this.status, other.status) && MessagesPigeonUtils.deepEquals(this.bytesDownloaded, other.bytesDownloaded)
   }
 
@@ -459,7 +491,184 @@ data class EdgeGenAIDownloadProgress (
     return result
   }
   override fun toString(): String {
-    return "EdgeGenAIDownloadProgress(status=$status, bytesDownloaded=$bytesDownloaded)"
+    return "EdgeDownloadProgress(status=$status, bytesDownloaded=$bytesDownloaded)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class EdgeDecisionResult (
+  val confidence: Double,
+  val value: Boolean? = null,
+  val label: String? = null,
+  val score: Double? = null,
+  /** Probabilities in input order, or [false, true] for a boolean. */
+  val probabilities: List<Double>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): EdgeDecisionResult {
+      val confidence = pigeonVar_list[0] as Double
+      val value = pigeonVar_list[1] as Boolean?
+      val label = pigeonVar_list[2] as String?
+      val score = pigeonVar_list[3] as Double?
+      val probabilities = pigeonVar_list[4] as List<Double>
+      return EdgeDecisionResult(confidence, value, label, score, probabilities)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      confidence,
+      value,
+      label,
+      score,
+      probabilities,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as EdgeDecisionResult
+    return MessagesPigeonUtils.deepEquals(this.confidence, other.confidence) && MessagesPigeonUtils.deepEquals(this.value, other.value) && MessagesPigeonUtils.deepEquals(this.label, other.label) && MessagesPigeonUtils.deepEquals(this.score, other.score) && MessagesPigeonUtils.deepEquals(this.probabilities, other.probabilities)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.confidence)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.value)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.label)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.score)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.probabilities)
+    return result
+  }
+  override fun toString(): String {
+    return "EdgeDecisionResult(confidence=$confidence, value=$value, label=$label, score=$score, probabilities=$probabilities)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class EdgeWord (
+  val text: String,
+  val timestampMs: Long
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): EdgeWord {
+      val text = pigeonVar_list[0] as String
+      val timestampMs = pigeonVar_list[1] as Long
+      return EdgeWord(text, timestampMs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      text,
+      timestampMs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as EdgeWord
+    return MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.timestampMs, other.timestampMs)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.text)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.timestampMs)
+    return result
+  }
+  override fun toString(): String {
+    return "EdgeWord(text=$text, timestampMs=$timestampMs)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class EdgeTranscript (
+  val text: String,
+  val words: List<EdgeWord>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): EdgeTranscript {
+      val text = pigeonVar_list[0] as String
+      val words = pigeonVar_list[1] as List<EdgeWord>
+      return EdgeTranscript(text, words)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      text,
+      words,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as EdgeTranscript
+    return MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.words, other.words)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.text)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.words)
+    return result
+  }
+  override fun toString(): String {
+    return "EdgeTranscript(text=$text, words=$words)"
+  }
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class EdgeAgentReply (
+  val text: String,
+  val snapshot: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): EdgeAgentReply {
+      val text = pigeonVar_list[0] as String
+      val snapshot = pigeonVar_list[1] as String
+      return EdgeAgentReply(text, snapshot)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      text,
+      snapshot,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as EdgeAgentReply
+    return MessagesPigeonUtils.deepEquals(this.text, other.text) && MessagesPigeonUtils.deepEquals(this.snapshot, other.snapshot)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.text)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.snapshot)
+    return result
+  }
+  override fun toString(): String {
+    return "EdgeAgentReply(text=$text, snapshot=$snapshot)"
   }
 }
 private open class MessagesPigeonCodec : StandardMessageCodec() {
@@ -467,37 +676,62 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
     return when (type) {
       129.toByte() -> {
         return (readValue(buffer) as Long?)?.let {
-          EdgeGenAIAvailability.ofRaw(it.toInt())
+          EdgeAvailability.ofRaw(it.toInt())
         }
       }
       130.toByte() -> {
         return (readValue(buffer) as Long?)?.let {
-          EdgeGenAIFeature.ofRaw(it.toInt())
+          EdgeFeature.ofRaw(it.toInt())
         }
       }
       131.toByte() -> {
         return (readValue(buffer) as Long?)?.let {
-          EdgeGenAIRewriteStyle.ofRaw(it.toInt())
+          EdgeRewriteStyle.ofRaw(it.toInt())
         }
       }
       132.toByte() -> {
         return (readValue(buffer) as Long?)?.let {
-          EdgeGenAIDownloadStatus.ofRaw(it.toInt())
+          EdgeDownloadStatus.ofRaw(it.toInt())
         }
       }
       133.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          EdgeGenAIToolDefinition.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          EdgeDecisionKind.ofRaw(it.toInt())
         }
       }
       134.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          EdgeGenAIGenerationOptions.fromList(it)
+          EdgeToolDefinition.fromList(it)
         }
       }
       135.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          EdgeGenAIDownloadProgress.fromList(it)
+          EdgeGenerationOptions.fromList(it)
+        }
+      }
+      136.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          EdgeDownloadProgress.fromList(it)
+        }
+      }
+      137.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          EdgeDecisionResult.fromList(it)
+        }
+      }
+      138.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          EdgeWord.fromList(it)
+        }
+      }
+      139.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          EdgeTranscript.fromList(it)
+        }
+      }
+      140.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          EdgeAgentReply.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -505,32 +739,52 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
   }
   override fun writeValue(stream: ByteArrayOutputStream, value: Any?)   {
     when (value) {
-      is EdgeGenAIAvailability -> {
+      is EdgeAvailability -> {
         stream.write(129)
         writeValue(stream, value.raw.toLong())
       }
-      is EdgeGenAIFeature -> {
+      is EdgeFeature -> {
         stream.write(130)
         writeValue(stream, value.raw.toLong())
       }
-      is EdgeGenAIRewriteStyle -> {
+      is EdgeRewriteStyle -> {
         stream.write(131)
         writeValue(stream, value.raw.toLong())
       }
-      is EdgeGenAIDownloadStatus -> {
+      is EdgeDownloadStatus -> {
         stream.write(132)
         writeValue(stream, value.raw.toLong())
       }
-      is EdgeGenAIToolDefinition -> {
+      is EdgeDecisionKind -> {
         stream.write(133)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is EdgeGenAIGenerationOptions -> {
+      is EdgeToolDefinition -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is EdgeGenAIDownloadProgress -> {
+      is EdgeGenerationOptions -> {
         stream.write(135)
+        writeValue(stream, value.toList())
+      }
+      is EdgeDownloadProgress -> {
+        stream.write(136)
+        writeValue(stream, value.toList())
+      }
+      is EdgeDecisionResult -> {
+        stream.write(137)
+        writeValue(stream, value.toList())
+      }
+      is EdgeWord -> {
+        stream.write(138)
+        writeValue(stream, value.toList())
+      }
+      is EdgeTranscript -> {
+        stream.write(139)
+        writeValue(stream, value.toList())
+      }
+      is EdgeAgentReply -> {
+        stream.write(140)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -542,37 +796,36 @@ val MessagesPigeonMethodCodec = StandardMethodCodec(MessagesPigeonCodec())
 
 
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
-interface EdgeGenAIHostApi {
-  fun checkAvailability(feature: EdgeGenAIFeature, callback: (Result<EdgeGenAIAvailability>) -> Unit)
+interface EdgeHostApi {
+  fun checkAvailability(feature: EdgeFeature, callback: (Result<EdgeAvailability>) -> Unit)
+  fun getContextSize(callback: (Result<Long>) -> Unit)
+  fun saveConversation(sessionId: String): ByteArray
+  fun restoreConversation(sessionId: String, snapshot: ByteArray)
+  fun compactHistory(sessionId: String, callback: (Result<Unit>) -> Unit)
   /**
    * Stores the request for the next `generateContentChunk` event channel
    * subscription to use.
    *
-   * [sessionId] identifies the `EdgeGenAIPrompt` instance making the call,
-   * so each instance gets its own isolated conversation when [useMemory]
-   * is true; when false, it's a stateless, one-off call that neither reads
-   * nor updates that instance's remembered conversation. [image] is an
-   * optional encoded image (for example PNG or JPEG bytes) sent to the
-   * model alongside [prompt]. [tools] describes the tools the model may
-   * call during generation; when it does, the platform side invokes the
-   * matching Dart executor through `EdgeGenAIToolExecutorApi.callTool`.
+   * Only Agent requests retain history. Prompt requests use a fresh context.
+   * [sessionId] scopes cancellation and tool callbacks to the caller.
    *
    * Event channels can't carry parameters, so callers must invoke this
    * immediately before listening to the `generateContentChunk` stream.
    */
-  fun startGenerateContent(sessionId: String, prompt: String, options: EdgeGenAIGenerationOptions?, useMemory: Boolean, image: ByteArray?, tools: List<EdgeGenAIToolDefinition>)
+  fun startGenerateContent(sessionId: String, prompt: String, options: EdgeGenerationOptions?, useMemory: Boolean, image: ByteArray?, tools: List<EdgeToolDefinition>)
   /**
    * Clears the conversation history remembered for [sessionId] so that
    * instance's next `generateContent` call starts a fresh conversation.
    */
   fun resetConversation(sessionId: String)
+  /** Stops the active generation for [sessionId]. It does not clear memory. */
   fun stopGeneration(sessionId: String)
   /** Summarizes [text] and returns the summary. */
   fun summarize(text: String, callback: (Result<String>) -> Unit)
   /** Proofreads [text] and returns the corrected text. */
   fun proofread(text: String, callback: (Result<String>) -> Unit)
   /** Rewrites [text] in the given [style] and returns the rewritten text. */
-  fun rewrite(text: String, style: EdgeGenAIRewriteStyle, callback: (Result<String>) -> Unit)
+  fun rewrite(text: String, style: EdgeRewriteStyle, callback: (Result<String>) -> Unit)
   /**
    * Describes the image encoded in [imageBytes] (for example PNG or JPEG
    * bytes) and returns the description.
@@ -580,21 +833,21 @@ interface EdgeGenAIHostApi {
   fun describeImage(imageBytes: ByteArray, callback: (Result<String>) -> Unit)
 
   companion object {
-    /** The codec used by EdgeGenAIHostApi. */
+    /** The codec used by EdgeHostApi. */
     val codec: MessageCodec<Any?> by lazy {
       MessagesPigeonCodec()
     }
-    /** Sets up an instance of `EdgeGenAIHostApi` to handle messages through the `binaryMessenger`. */
+    /** Sets up an instance of `EdgeHostApi` to handle messages through the `binaryMessenger`. */
     @JvmOverloads
-    fun setUp(binaryMessenger: BinaryMessenger, api: EdgeGenAIHostApi?, messageChannelSuffix: String = "") {
+    fun setUp(binaryMessenger: BinaryMessenger, api: EdgeHostApi?, messageChannelSuffix: String = "") {
       val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.checkAvailability$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.checkAvailability$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val featureArg = args[0] as EdgeGenAIFeature
-            api.checkAvailability(featureArg) { result: Result<EdgeGenAIAvailability> ->
+            val featureArg = args[0] as EdgeFeature
+            api.checkAvailability(featureArg) { result: Result<EdgeAvailability> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(MessagesPigeonUtils.wrapError(error))
@@ -609,16 +862,89 @@ interface EdgeGenAIHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.startGenerateContent$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.getContextSize$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.getContextSize{ result: Result<Long> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.saveConversation$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val sessionIdArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.saveConversation(sessionIdArg))
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.restoreConversation$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val sessionIdArg = args[0] as String
+            val snapshotArg = args[1] as ByteArray
+            val wrapped: List<Any?> = try {
+              api.restoreConversation(sessionIdArg, snapshotArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.compactHistory$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val sessionIdArg = args[0] as String
+            api.compactHistory(sessionIdArg) { result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(MessagesPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.startGenerateContent$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val sessionIdArg = args[0] as String
             val promptArg = args[1] as String
-            val optionsArg = args[2] as EdgeGenAIGenerationOptions?
+            val optionsArg = args[2] as EdgeGenerationOptions?
             val useMemoryArg = args[3] as Boolean
             val imageArg = args[4] as ByteArray?
-            val toolsArg = args[5] as List<EdgeGenAIToolDefinition>
+            val toolsArg = args[5] as List<EdgeToolDefinition>
             val wrapped: List<Any?> = try {
               api.startGenerateContent(sessionIdArg, promptArg, optionsArg, useMemoryArg, imageArg, toolsArg)
               listOf(null)
@@ -632,7 +958,7 @@ interface EdgeGenAIHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.resetConversation$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.resetConversation$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
@@ -650,7 +976,7 @@ interface EdgeGenAIHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.stopGeneration$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.stopGeneration$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
@@ -668,7 +994,7 @@ interface EdgeGenAIHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.summarize$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.summarize$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
@@ -688,7 +1014,7 @@ interface EdgeGenAIHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.proofread$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.proofread$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
@@ -708,12 +1034,12 @@ interface EdgeGenAIHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.rewrite$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.rewrite$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val textArg = args[0] as String
-            val styleArg = args[1] as EdgeGenAIRewriteStyle
+            val styleArg = args[1] as EdgeRewriteStyle
             api.rewrite(textArg, styleArg) { result: Result<String> ->
               val error = result.exceptionOrNull()
               if (error != null) {
@@ -729,7 +1055,7 @@ interface EdgeGenAIHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.describeImage$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.describeImage$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
@@ -757,23 +1083,23 @@ interface EdgeGenAIHostApi {
  *
  * Generated class from Pigeon that represents Flutter messages that can be called from Kotlin.
  */
-class EdgeGenAIToolExecutorApi(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+class EdgeToolExecutorApi(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
   companion object {
-    /** The codec used by EdgeGenAIToolExecutorApi. */
+    /** The codec used by EdgeToolExecutorApi. */
     val codec: MessageCodec<Any?> by lazy {
       MessagesPigeonCodec()
     }
   }
   /**
    * Runs the Dart executor of the tool named [toolName] (registered by the
-   * `EdgeGenAIPrompt` instance identified by [sessionId]) with the
+   * `EdgePrompt` instance identified by [sessionId]) with the
    * JSON-encoded [argumentsJson] the model provided, and returns the
    * tool's result for the model to continue generating with.
    */
   fun callTool(sessionIdArg: String, toolNameArg: String, argumentsJsonArg: String, callback: (Result<String>) -> Unit)
 {
     val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-    val channelName = "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIToolExecutorApi.callTool$separatedMessageChannelSuffix"
+    val channelName = "dev.flutter.pigeon.edge_gen_ai.EdgeToolExecutorApi.callTool$separatedMessageChannelSuffix"
     val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
     channel.send(listOf(sessionIdArg, toolNameArg, argumentsJsonArg)) {
       if (it is List<*>) {
@@ -787,7 +1113,7 @@ class EdgeGenAIToolExecutorApi(private val binaryMessenger: BinaryMessenger, pri
         }
       } else {
         callback(Result.failure(MessagesPigeonUtils.createConnectionError(channelName)))
-      } 
+      }
     }
   }
 }
@@ -827,7 +1153,7 @@ class PigeonEventSink<T>(private val sink: EventChannel.EventSink) {
     sink.endOfStream()
   }
 }
-      
+
 /**
  * Each method below is a separate event channel, so downloads of different
  * features can run (and report progress) independently.
@@ -836,95 +1162,95 @@ class PigeonEventSink<T>(private val sink: EventChannel.EventSink) {
  * enabled system-wide in Settings — so every download stream immediately
  * emits a single `completed` event.
  */
-abstract class PromptDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeGenAIDownloadProgress> {
+abstract class PromptDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeDownloadProgress> {
   companion object {
     fun register(messenger: BinaryMessenger, streamHandler: PromptDownloadProgressStreamHandler, instanceName: String = "") {
-      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.promptDownloadProgress"
+      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.promptDownloadProgress"
       if (instanceName.isNotEmpty()) {
         channelName += ".$instanceName"
       }
-      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeGenAIDownloadProgress>(streamHandler)
+      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeDownloadProgress>(streamHandler)
       EventChannel(messenger, channelName, MessagesPigeonMethodCodec).setStreamHandler(internalStreamHandler)
     }
   }
 // Implement methods from MessagesPigeonEventChannelWrapper
-override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {}
+override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {}
 
 override fun onCancel(p0: Any?) {}
 }
-      
-abstract class SummarizationDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeGenAIDownloadProgress> {
+
+abstract class SummarizationDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeDownloadProgress> {
   companion object {
     fun register(messenger: BinaryMessenger, streamHandler: SummarizationDownloadProgressStreamHandler, instanceName: String = "") {
-      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.summarizationDownloadProgress"
+      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.summarizationDownloadProgress"
       if (instanceName.isNotEmpty()) {
         channelName += ".$instanceName"
       }
-      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeGenAIDownloadProgress>(streamHandler)
+      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeDownloadProgress>(streamHandler)
       EventChannel(messenger, channelName, MessagesPigeonMethodCodec).setStreamHandler(internalStreamHandler)
     }
   }
 // Implement methods from MessagesPigeonEventChannelWrapper
-override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {}
+override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {}
 
 override fun onCancel(p0: Any?) {}
 }
-      
-abstract class ProofreadingDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeGenAIDownloadProgress> {
+
+abstract class ProofreadingDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeDownloadProgress> {
   companion object {
     fun register(messenger: BinaryMessenger, streamHandler: ProofreadingDownloadProgressStreamHandler, instanceName: String = "") {
-      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.proofreadingDownloadProgress"
+      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.proofreadingDownloadProgress"
       if (instanceName.isNotEmpty()) {
         channelName += ".$instanceName"
       }
-      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeGenAIDownloadProgress>(streamHandler)
+      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeDownloadProgress>(streamHandler)
       EventChannel(messenger, channelName, MessagesPigeonMethodCodec).setStreamHandler(internalStreamHandler)
     }
   }
 // Implement methods from MessagesPigeonEventChannelWrapper
-override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {}
+override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {}
 
 override fun onCancel(p0: Any?) {}
 }
-      
-abstract class RewritingDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeGenAIDownloadProgress> {
+
+abstract class RewritingDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeDownloadProgress> {
   companion object {
     fun register(messenger: BinaryMessenger, streamHandler: RewritingDownloadProgressStreamHandler, instanceName: String = "") {
-      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.rewritingDownloadProgress"
+      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.rewritingDownloadProgress"
       if (instanceName.isNotEmpty()) {
         channelName += ".$instanceName"
       }
-      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeGenAIDownloadProgress>(streamHandler)
+      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeDownloadProgress>(streamHandler)
       EventChannel(messenger, channelName, MessagesPigeonMethodCodec).setStreamHandler(internalStreamHandler)
     }
   }
 // Implement methods from MessagesPigeonEventChannelWrapper
-override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {}
+override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {}
 
 override fun onCancel(p0: Any?) {}
 }
-      
-abstract class ImageDescriptionDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeGenAIDownloadProgress> {
+
+abstract class ImageDescriptionDownloadProgressStreamHandler : MessagesPigeonEventChannelWrapper<EdgeDownloadProgress> {
   companion object {
     fun register(messenger: BinaryMessenger, streamHandler: ImageDescriptionDownloadProgressStreamHandler, instanceName: String = "") {
-      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.imageDescriptionDownloadProgress"
+      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.imageDescriptionDownloadProgress"
       if (instanceName.isNotEmpty()) {
         channelName += ".$instanceName"
       }
-      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeGenAIDownloadProgress>(streamHandler)
+      val internalStreamHandler = MessagesPigeonStreamHandler<EdgeDownloadProgress>(streamHandler)
       EventChannel(messenger, channelName, MessagesPigeonMethodCodec).setStreamHandler(internalStreamHandler)
     }
   }
 // Implement methods from MessagesPigeonEventChannelWrapper
-override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {}
+override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {}
 
 override fun onCancel(p0: Any?) {}
 }
-      
+
 abstract class GenerateContentChunkStreamHandler : MessagesPigeonEventChannelWrapper<String> {
   companion object {
     fun register(messenger: BinaryMessenger, streamHandler: GenerateContentChunkStreamHandler, instanceName: String = "") {
-      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.generateContentChunk"
+      var channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.generateContentChunk"
       if (instanceName.isNotEmpty()) {
         channelName += ".$instanceName"
       }
@@ -937,4 +1263,338 @@ override fun onListen(p0: Any?, sink: PigeonEventSink<String>) {}
 
 override fun onCancel(p0: Any?) {}
 }
-      
+
+/**
+ * Registered on Android only. Dart checks capabilities before dispatch.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface EdgeAndroidApi {
+  fun speechStatus(feature: EdgeFeature, locale: String, target: String?, callback: (Result<EdgeAvailability>) -> Unit)
+  fun download(feature: EdgeFeature, locale: String?, target: String?, callback: (Result<Unit>) -> Unit)
+  fun embed(text: String, dimensions: Long?, callback: (Result<List<Double>>) -> Unit)
+  fun countEmbeddingTokens(text: String, callback: (Result<Long>) -> Unit)
+  fun decide(kind: EdgeDecisionKind, text: String, question: String, labels: List<String>, callback: (Result<EdgeDecisionResult>) -> Unit)
+  fun transcribe(locale: String, pcm: ByteArray, callback: (Result<EdgeTranscript>) -> Unit)
+  fun translateSpeech(locale: String, target: String, pcm: ByteArray, callback: (Result<String>) -> Unit)
+  fun speak(locale: String, text: String, requestId: Long, callback: (Result<Unit>) -> Unit)
+  fun stopSpeech(requestId: Long)
+  fun appFunctions(callback: (Result<List<String>>) -> Unit)
+  fun runAgent(sessionId: String, prompt: String, instructions: String, functionIds: List<String>, maxTurns: Long?, compactAfterTurns: Long?, snapshot: String?, callback: (Result<EdgeAgentReply>) -> Unit)
+  fun stopAgent(sessionId: String)
+
+  companion object {
+    /** The codec used by EdgeAndroidApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      MessagesPigeonCodec()
+    }
+    /** Sets up an instance of `EdgeAndroidApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: EdgeAndroidApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.speechStatus$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val featureArg = args[0] as EdgeFeature
+            val localeArg = args[1] as String
+            val targetArg = args[2] as String?
+            api.speechStatus(featureArg, localeArg, targetArg) { result: Result<EdgeAvailability> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.download$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val featureArg = args[0] as EdgeFeature
+            val localeArg = args[1] as String?
+            val targetArg = args[2] as String?
+            api.download(featureArg, localeArg, targetArg) { result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(MessagesPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.embed$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val textArg = args[0] as String
+            val dimensionsArg = args[1] as Long?
+            api.embed(textArg, dimensionsArg) { result: Result<List<Double>> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.countEmbeddingTokens$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val textArg = args[0] as String
+            api.countEmbeddingTokens(textArg) { result: Result<Long> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.decide$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val kindArg = args[0] as EdgeDecisionKind
+            val textArg = args[1] as String
+            val questionArg = args[2] as String
+            val labelsArg = args[3] as List<String>
+            api.decide(kindArg, textArg, questionArg, labelsArg) { result: Result<EdgeDecisionResult> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.transcribe$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val localeArg = args[0] as String
+            val pcmArg = args[1] as ByteArray
+            api.transcribe(localeArg, pcmArg) { result: Result<EdgeTranscript> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.translateSpeech$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val localeArg = args[0] as String
+            val targetArg = args[1] as String
+            val pcmArg = args[2] as ByteArray
+            api.translateSpeech(localeArg, targetArg, pcmArg) { result: Result<String> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.speak$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val localeArg = args[0] as String
+            val textArg = args[1] as String
+            val requestIdArg = args[2] as Long
+            api.speak(localeArg, textArg, requestIdArg) { result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(MessagesPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.stopSpeech$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val requestIdArg = args[0] as Long
+            val wrapped: List<Any?> = try {
+              api.stopSpeech(requestIdArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.appFunctions$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.appFunctions{ result: Result<List<String>> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.runAgent$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val sessionIdArg = args[0] as String
+            val promptArg = args[1] as String
+            val instructionsArg = args[2] as String
+            val functionIdsArg = args[3] as List<String>
+            val maxTurnsArg = args[4] as Long?
+            val compactAfterTurnsArg = args[5] as Long?
+            val snapshotArg = args[6] as String?
+            api.runAgent(sessionIdArg, promptArg, instructionsArg, functionIdsArg, maxTurnsArg, compactAfterTurnsArg, snapshotArg) { result: Result<EdgeAgentReply> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.edge_gen_ai.EdgeAndroidApi.stopAgent$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val sessionIdArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.stopAgent(sessionIdArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated class from Pigeon that represents Flutter messages that can be called from Kotlin. */
+class EdgeSpeechEvents(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by EdgeSpeechEvents. */
+    val codec: MessageCodec<Any?> by lazy {
+      MessagesPigeonCodec()
+    }
+  }
+  fun wordStarted(requestIdArg: Long, startArg: Long, endArg: Long, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.edge_gen_ai.EdgeSpeechEvents.wordStarted$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(requestIdArg, startArg, endArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(MessagesPigeonUtils.createConnectionError(channelName)))
+      }
+    }
+  }
+}
+/** Generated class from Pigeon that represents Flutter messages that can be called from Kotlin. */
+class EdgeAgentEvents(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by EdgeAgentEvents. */
+    val codec: MessageCodec<Any?> by lazy {
+      MessagesPigeonCodec()
+    }
+  }
+  fun text(requestIdArg: String, cumulativeTextArg: String, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.edge_gen_ai.EdgeAgentEvents.text$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(requestIdArg, cumulativeTextArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(MessagesPigeonUtils.createConnectionError(channelName)))
+      }
+    }
+  }
+}

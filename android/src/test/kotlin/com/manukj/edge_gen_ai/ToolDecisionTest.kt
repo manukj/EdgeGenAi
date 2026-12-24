@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 internal class ToolDecisionTest {
     private val definition =
-            EdgeGenAIToolDefinition(
+            EdgeToolDefinition(
                     "remind",
                     "Create reminders",
                     """{"type":"object","properties":{
@@ -93,7 +93,7 @@ internal class ToolDecisionTest {
     @Test
     fun noArgumentToolsAcceptEmptyObject() {
         val noArgs =
-                EdgeGenAIToolDefinition(
+                EdgeToolDefinition(
                         "battery",
                         "Read battery",
                         """{"type":"object","properties":{},"required":[]}"""

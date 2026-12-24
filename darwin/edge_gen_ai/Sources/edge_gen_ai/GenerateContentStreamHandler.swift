@@ -11,15 +11,15 @@
 /// starts listening, and streams the cumulative response text as it's generated.
 class GenerateContentStreamHandler: GenerateContentChunkStreamHandler {
   private let takePendingRequest: () -> PendingGenerateContentRequest?
-  private let takeSession: (String, Bool, [EdgeGenAIToolDefinition]) -> Any?
+  private let takeSession: @MainActor (PendingGenerateContentRequest) async throws -> Any?
   private let onCancellationChanged: (@escaping () -> Void) -> Void
   private var generationTask: Task<Void, Never>?
   private var activeSink: PigeonEventSink<String>?
 
   init(
     takePendingRequest: @escaping () -> PendingGenerateContentRequest?,
-    takeSession: @escaping (String, Bool, [EdgeGenAIToolDefinition]) -> Any?
-    , onCancellationChanged: @escaping (@escaping () -> Void) -> Void
+    takeSession: @escaping @MainActor (PendingGenerateContentRequest) async throws -> Any?,
+    onCancellationChanged: @escaping (@escaping () -> Void) -> Void
   ) {
     self.takePendingRequest = takePendingRequest
     self.takeSession = takeSession
@@ -48,29 +48,24 @@ class GenerateContentStreamHandler: GenerateContentChunkStreamHandler {
     #if canImport(FoundationModels)
       if #available(iOS 26.0, macOS 26.0, *) {
         activeSink = sink
-        guard
-          let session = takeSession(request.sessionId, request.useMemory, request.tools)
-            as? LanguageModelSession
-        else {
-          sink.error(
-            code: "unavailable", message: "The on-device model isn't available.", details: nil)
-          return
-        }
-        generationTask = Task {
+        generationTask = Task { @MainActor in
           do {
+            guard let session = try await takeSession(request) as? LanguageModelSession else {
+              throw PigeonError(code: "unavailable", message: "No model available.", details: nil)
+            }
             try await FoundationModelsBridge.streamResponse(
               session: session, prompt: request.prompt, image: request.image,
               options: request.options
             ) { chunk in
-              DispatchQueue.main.async { sink.success(chunk) }
+              if !Task.isCancelled { sink.success(chunk) }
             }
-            DispatchQueue.main.async { sink.endOfStream() }
+            if Task.isCancelled { return }
+            sink.endOfStream()
           } catch {
             if Task.isCancelled { return }
             let wrapped = PigeonError.wrapping(error, fallbackCode: "generate_content_failed")
-            DispatchQueue.main.async {
-              sink.error(code: wrapped.code, message: wrapped.message, details: wrapped.details)
-            }
+            sink.error(code: wrapped.code, message: wrapped.message, details: wrapped.details)
+            sink.endOfStream()
           }
           self.generationTask = nil
           self.activeSink = nil

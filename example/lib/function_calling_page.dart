@@ -4,6 +4,10 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:edge_gen_ai/edge_gen_ai.dart';
 import 'package:flutter/material.dart';
 
+import 'tool_request.dart';
+
+import 'weather_tool.edge.dart';
+
 /// Demonstrates theme-changing tools with no, optional, and explicit arguments.
 class FunctionCallingPage extends StatefulWidget {
   const FunctionCallingPage({super.key, required this.onThemeChanged});
@@ -18,6 +22,7 @@ class FunctionCallingPage extends StatefulWidget {
 class _FunctionCallingPageState extends State<FunctionCallingPage>
     with AutomaticKeepAliveClientMixin {
   static const _examples = <({String name, String prompt})>[
+    (name: 'getWeather', prompt: 'What is the weather in London?'),
     (name: 'toggle_theme', prompt: 'Toggle the app theme.'),
     (name: 'set_theme', prompt: 'Use dark mode with a red accent.'),
     (name: 'get_current_time', prompt: 'What time is it?'),
@@ -38,24 +43,25 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
     (name: 'get_battery_level', prompt: 'What is the battery level?'),
   ];
 
-  late final EdgeGenAIPrompt _prompt = EdgeGenAIPrompt(
+  late final _prompt = ToolRequest(
     tools: [
-      EdgeGenAITool(
+      edgeTools.singleWhere((tool) => tool.name == 'getWeather'),
+      EdgeTool(
         name: 'toggle_theme',
         description: 'Toggles between the light and dark app themes.',
         onCall: _toggleTheme,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'set_theme',
         description: 'Sets the app theme.',
         parameters: [
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'darkMode',
             description: 'Whether the app should use dark mode.',
-            type: EdgeGenAIToolParameterType.boolean,
+            type: EdgeToolParameterType.boolean,
             isRequired: false,
           ),
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'accentColor',
             description:
                 'The requested accent color as a six-digit hexadecimal value '
@@ -64,26 +70,26 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
         ],
         onCall: _setTheme,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'get_current_time',
         description: 'Gets the current local time.',
         onCall: _getCurrentTime,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'get_current_date',
         description: 'Gets today\'s local date.',
         onCall: _getCurrentDate,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'get_weekday',
         description: 'Gets the current day of the week.',
         onCall: _getWeekday,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'get_greeting',
         description: 'Creates a short greeting for a person.',
         parameters: [
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'name',
             description: 'The person to greet.',
             isRequired: false,
@@ -91,97 +97,91 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
         ],
         onCall: _getGreeting,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'calculate_sum',
         description: 'Adds two numbers.',
         parameters: [
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'firstNumber',
             description: 'The first number.',
-            type: EdgeGenAIToolParameterType.number,
+            type: EdgeToolParameterType.number,
           ),
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'secondNumber',
             description: 'The second number.',
-            type: EdgeGenAIToolParameterType.number,
+            type: EdgeToolParameterType.number,
           ),
         ],
         onCall: _calculateSum,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'convert_celsius_to_fahrenheit',
         description: 'Converts a Celsius temperature to Fahrenheit.',
         parameters: [
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'celsius',
             description: 'The temperature in degrees Celsius.',
-            type: EdgeGenAIToolParameterType.number,
+            type: EdgeToolParameterType.number,
           ),
         ],
         onCall: _convertCelsiusToFahrenheit,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'roll_dice',
         description: 'Rolls a die with the requested number of sides.',
         parameters: [
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'sides',
             description: 'The number of sides, from 2 to 20.',
-            type: EdgeGenAIToolParameterType.integer,
+            type: EdgeToolParameterType.integer,
             isRequired: false,
           ),
         ],
         onCall: _rollDice,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'flip_coin',
         description: 'Flips a coin and returns heads or tails.',
         onCall: _flipCoin,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'get_random_number',
         description: 'Gets a random whole number up to a maximum.',
         parameters: [
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'maximum',
             description: 'The maximum value, from 1 to 100.',
-            type: EdgeGenAIToolParameterType.integer,
+            type: EdgeToolParameterType.integer,
             isRequired: false,
           ),
         ],
         onCall: _getRandomNumber,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'reverse_text',
         description: 'Reverses the characters in text.',
         parameters: [
-          EdgeGenAIToolParameter(
-            name: 'text',
-            description: 'The text to reverse.',
-          ),
+          EdgeToolParameter(name: 'text', description: 'The text to reverse.'),
         ],
         onCall: _reverseText,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'count_words',
         description: 'Counts the words in text.',
         parameters: [
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(
             name: 'text',
             description: 'The text whose words should be counted.',
           ),
         ],
         onCall: _countWords,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'format_name',
         description: 'Formats a first and last name with capital letters.',
         parameters: [
-          EdgeGenAIToolParameter(
-            name: 'firstName',
-            description: 'The first name.',
-          ),
-          EdgeGenAIToolParameter(
+          EdgeToolParameter(name: 'firstName', description: 'The first name.'),
+          EdgeToolParameter(
             name: 'lastName',
             description: 'The last name.',
             isRequired: false,
@@ -189,7 +189,7 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
         ],
         onCall: _formatName,
       ),
-      EdgeGenAITool(
+      EdgeTool(
         name: 'get_battery_level',
         description: 'Gets the device battery level as a percentage.',
         onCall: _getBatteryLevel,
@@ -206,6 +206,7 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
 
   @override
   void dispose() {
+    if (_isGenerating) _prompt.stop();
     _controller.dispose();
     super.dispose();
   }

@@ -10,14 +10,14 @@
 ///
 /// Pigeon generates a separate stream handler base class per feature, with
 /// no common ancestor, so the identical behavior is repeated per subclass.
-private func reportImmediateCompletion(_ sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
-  sink.success(EdgeGenAIDownloadProgress(status: .completed, bytesDownloaded: nil))
+private func reportImmediateCompletion(_ sink: PigeonEventSink<EdgeDownloadProgress>) {
+  sink.success(EdgeDownloadProgress(status: .completed, bytesDownloaded: nil))
   sink.endOfStream()
 }
 
 class ImmediatePromptDownloadStreamHandler: PromptDownloadProgressStreamHandler {
   override func onListen(
-    withArguments arguments: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>
+    withArguments arguments: Any?, sink: PigeonEventSink<EdgeDownloadProgress>
   ) {
     reportImmediateCompletion(sink)
   }
@@ -25,7 +25,7 @@ class ImmediatePromptDownloadStreamHandler: PromptDownloadProgressStreamHandler 
 
 class ImmediateSummarizationDownloadStreamHandler: SummarizationDownloadProgressStreamHandler {
   override func onListen(
-    withArguments arguments: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>
+    withArguments arguments: Any?, sink: PigeonEventSink<EdgeDownloadProgress>
   ) {
     reportImmediateCompletion(sink)
   }
@@ -33,7 +33,7 @@ class ImmediateSummarizationDownloadStreamHandler: SummarizationDownloadProgress
 
 class ImmediateProofreadingDownloadStreamHandler: ProofreadingDownloadProgressStreamHandler {
   override func onListen(
-    withArguments arguments: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>
+    withArguments arguments: Any?, sink: PigeonEventSink<EdgeDownloadProgress>
   ) {
     reportImmediateCompletion(sink)
   }
@@ -41,7 +41,7 @@ class ImmediateProofreadingDownloadStreamHandler: ProofreadingDownloadProgressSt
 
 class ImmediateRewritingDownloadStreamHandler: RewritingDownloadProgressStreamHandler {
   override func onListen(
-    withArguments arguments: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>
+    withArguments arguments: Any?, sink: PigeonEventSink<EdgeDownloadProgress>
   ) {
     reportImmediateCompletion(sink)
   }
@@ -49,7 +49,7 @@ class ImmediateRewritingDownloadStreamHandler: RewritingDownloadProgressStreamHa
 
 class ImmediateImageDescriptionDownloadStreamHandler: ImageDescriptionDownloadProgressStreamHandler {
   override func onListen(
-    withArguments arguments: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>
+    withArguments arguments: Any?, sink: PigeonEventSink<EdgeDownloadProgress>
   ) {
     reportImmediateCompletion(sink)
   }
