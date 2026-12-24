@@ -91,16 +91,24 @@ public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeGenAIHostApi {
         instance?.pendingRequest = nil
         return request
       },
-      takeSession: { [weak instance] sessionId, useMemory, toolDefinitions in
+      takeSession: { [weak instance] request in
         #if canImport(FoundationModels)
-          if #available(iOS 26.0, macOS 26.0, *) {
+          if #available(iOS 26.0, macOS 26.0, *), let instance {
+            let id = request.sessionId
             let tools = FoundationModelsBridge.makeTools(
-              definitions: toolDefinitions, sessionId: sessionId,
-              toolExecutorApi: toolExecutorApi)
-            guard useMemory else { return LanguageModelSession(tools: tools) }
-            let session = FoundationModelsBridge.getOrCreateSession(
-              instance?.sessions[sessionId], tools: tools)
-            instance?.sessions[sessionId] = session
+              definitions: request.tools, sessionId: id, toolExecutorApi: toolExecutorApi)
+            let instructions = request.options?.systemInstructions
+            guard request.useMemory else {
+              return LanguageModelSession(tools: tools, instructions: instructions)
+            }
+            let transcript = try FoundationModelsBridge.transcript(instance.sessions[id])
+            if try await FoundationModelsBridge.needsCompaction(transcript, prompt: request.prompt) {
+              try await instance.compact(id, transcript: transcript)
+            }
+            try Task.checkCancellation()
+            let session = FoundationModelsBridge.session(
+              instance.sessions[id], tools: tools, instructions: instructions)
+            instance.sessions[id] = session
             return session
           }
         #endif
@@ -134,10 +142,13 @@ public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeGenAIHostApi {
   ) {
     #if canImport(FoundationModels)
       if #available(iOS 26.0, macOS 26.0, *) {
-        // Every feature is backed by the one system model, so they share its
-        // availability — except image description, which additionally needs
-        // image input support.
-        if feature == .imageDescription && !supportsImageInput {
+        switch feature {
+        case .prompt, .summarization, .proofreading, .rewriting, .systemInstructions,
+          .nativeFunctionCalling:
+          break
+        case .imageDescription where supportsImageInput:
+          break
+        default:
           completion(.success(.unavailable))
           return
         }
@@ -146,6 +157,71 @@ public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeGenAIHostApi {
       }
     #endif
     completion(.success(.unavailable))
+  }
+
+  private var unsupported: PigeonError {
+    PigeonError(code: "unavailable", message: "Foundation Models requires iOS or macOS 26.", details: nil)
+  }
+
+  func getContextSize(completion: @escaping (Result<Int64, Error>) -> Void) {
+    #if canImport(FoundationModels)
+      if #available(iOS 26.0, macOS 26.0, *) {
+        completion(.success(Int64(FoundationModelsBridge.contextSize)))
+        return
+      }
+    #endif
+    completion(.failure(unsupported))
+  }
+
+  func saveConversation(sessionId: String) throws -> FlutterStandardTypedData {
+    #if canImport(FoundationModels)
+      if #available(iOS 26.0, macOS 26.0, *) {
+        let transcript = try FoundationModelsBridge.transcript(sessions[sessionId])
+        return FlutterStandardTypedData(bytes: try JSONEncoder().encode(transcript))
+      }
+    #endif
+    throw unsupported
+  }
+
+  func restoreConversation(sessionId: String, snapshot: FlutterStandardTypedData) throws {
+    #if canImport(FoundationModels)
+      if #available(iOS 26.0, macOS 26.0, *) {
+        let transcript = try JSONDecoder().decode(Transcript.self, from: snapshot.data)
+        sessions[sessionId] = transcript
+        return
+      }
+    #endif
+    throw unsupported
+  }
+
+  #if canImport(FoundationModels)
+    @available(iOS 26.0, macOS 26.0, *)
+    @MainActor private func compact(_ id: String, transcript: Transcript) async throws {
+      let compacted = try await FoundationModelsBridge.compact(transcript)
+      try Task.checkCancellation()
+      guard try FoundationModelsBridge.transcript(sessions[id]) == transcript else {
+        throw PigeonError(code: "busy", message: "Conversation changed.", details: nil)
+      }
+      sessions[id] = compacted
+    }
+  #endif
+
+  func compactHistory(sessionId: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    #if canImport(FoundationModels)
+      if #available(iOS 26.0, macOS 26.0, *) {
+        Task { @MainActor in
+          do {
+            let transcript = try FoundationModelsBridge.transcript(sessions[sessionId])
+            try await compact(sessionId, transcript: transcript)
+            completion(.success(()))
+          } catch {
+            completion(.failure(PigeonError.wrapping(error, fallbackCode: "compact_failed")))
+          }
+        }
+        return
+      }
+    #endif
+    completion(.failure(unsupported))
   }
 
   func startGenerateContent(

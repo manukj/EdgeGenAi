@@ -9,6 +9,16 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 class MockEdgeGenAIPlatform
     with MockPlatformInterfaceMixin
     implements EdgeGenAIPlatform {
+  @override
+  Future<int> getContextSize() async => 8192;
+  @override
+  Future<Uint8List> saveConversation(String id) async =>
+      Uint8List.fromList([1]);
+  @override
+  Future<void> restoreConversation(String id, Uint8List snapshot) async {}
+  @override
+  Future<void> compactHistory(String id) async {}
+  EdgeGenAIGenerationOptions? receivedOptions;
   final List<String> generateContentSessionIds = [];
   final List<String> resetConversationSessionIds = [];
   final List<List<EdgeGenAITool>> generateContentTools = [];
@@ -32,6 +42,7 @@ class MockEdgeGenAIPlatform
     Uint8List? image,
     List<EdgeGenAITool> tools = const [],
   }) {
+    receivedOptions = options;
     generateContentSessionIds.add(sessionId);
     generateContentTools.add(tools);
     return Stream.value('a generated response');
@@ -73,6 +84,44 @@ void main() {
   setUp(() {
     fakePlatform = MockEdgeGenAIPlatform();
     EdgeGenAIPlatform.instance = fakePlatform;
+  });
+
+  test(
+    'system instructions are bound to the prompt without modifying caller options',
+    () async {
+      final prompt = EdgeGenAIPrompt(
+        useMemory: true,
+        systemInstructions: 'Be brief.',
+      );
+      final options = EdgeGenAIGenerationOptions(
+        temperature: 0.3,
+        maxOutputTokens: 123,
+      );
+      await prompt.generateContent('Hi', options: options).drain<void>();
+      expect(fakePlatform.receivedOptions!.systemInstructions, 'Be brief.');
+      expect(fakePlatform.receivedOptions!.temperature, 0.3);
+      expect(fakePlatform.receivedOptions!.maxOutputTokens, 123);
+      expect(options.systemInstructions, isNull);
+      expect(await prompt.getContextSize(), 8192);
+      final snapshot = await prompt.saveConversation();
+      await prompt.restoreConversation(snapshot);
+      await prompt.compactHistory();
+      await expectLater(
+        prompt.restoreConversation(Uint8List(0)),
+        throwsArgumentError,
+      );
+      await expectLater(EdgeGenAIPrompt().saveConversation(), throwsStateError);
+    },
+  );
+
+  test('similarity validates lengths and zero vectors', () {
+    expect(EdgeGenAIEmbedder.similarity([1, 0], [0, 1]), 0);
+    expect(EdgeGenAIEmbedder.similarity([1, 0], [-2, 0]), -1);
+    expect(
+      () => EdgeGenAIEmbedder.similarity([1], [1, 2]),
+      throwsArgumentError,
+    );
+    expect(() => EdgeGenAIEmbedder.similarity([0], [1]), throwsArgumentError);
   });
 
   test('checkAvailability', () async {

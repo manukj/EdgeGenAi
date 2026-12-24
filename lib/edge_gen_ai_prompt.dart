@@ -5,6 +5,7 @@ import 'edge_gen_ai_download_progress.dart';
 import 'edge_gen_ai_generation_options.dart';
 import 'edge_gen_ai_platform_interface.dart';
 import 'edge_gen_ai_tool.dart';
+import 'src/capabilities.dart';
 
 /// The general-purpose on-device prompt feature: send free-form prompts
 /// (optionally with an image) and stream the model's response.
@@ -22,8 +23,11 @@ class EdgeGenAIPrompt {
   /// Pass [tools] to let the model call back into the app while
   /// generating. Tools are fixed per instance (not per call) because iOS
   /// binds them to the native session that carries the conversation.
-  EdgeGenAIPrompt({this.useMemory = false, this.tools = const []})
-    : _sessionId = 'prompt-${_nextSessionId++}';
+  EdgeGenAIPrompt({
+    this.useMemory = false,
+    this.tools = const [],
+    this.systemInstructions,
+  }) : _sessionId = 'prompt-${_nextSessionId++}';
 
   /// Backs the per-instance session ids; a simple incrementing counter is
   /// enough because ids only need to be unique within this app process.
@@ -34,6 +38,9 @@ class EdgeGenAIPrompt {
 
   /// Whether [generateContent] remembers prior turns. See [resetConversation].
   final bool useMemory;
+
+  /// Instructions fixed when creating this prompt, including across turns.
+  final String? systemInstructions;
 
   /// The tools (functions) the model may call while generating. See
   /// [EdgeGenAITool] for how tool calling differs per platform.
@@ -70,8 +77,31 @@ class EdgeGenAIPrompt {
     String prompt, {
     EdgeGenAIGenerationOptions? options,
     Uint8List? image,
-  }) {
-    return EdgeGenAIPlatform.instance.generateContent(
+  }) async* {
+    if (options?.thinkingMode == true) {
+      await requireAvailable(EdgeGenAIFeature.thinkingMode);
+    }
+    final instructions = systemInstructions ?? options?.systemInstructions;
+    if (useMemory &&
+        options?.systemInstructions != null &&
+        options?.systemInstructions != systemInstructions) {
+      throw ArgumentError(
+        'Set systemInstructions on the prompt when using memory.',
+      );
+    }
+    if (instructions != null) {
+      await requireAvailable(EdgeGenAIFeature.systemInstructions);
+      options = EdgeGenAIGenerationOptions(
+        temperature: options?.temperature,
+        maxOutputTokens: options?.maxOutputTokens,
+        thinkingMode: options?.thinkingMode,
+        systemInstructions: instructions,
+      );
+    }
+    if (instructions == null && options?.thinkingMode != true) {
+      await requireAvailable(EdgeGenAIFeature.prompt);
+    }
+    yield* EdgeGenAIPlatform.instance.generateContent(
       _sessionId,
       prompt,
       options: options,
@@ -79,6 +109,36 @@ class EdgeGenAIPrompt {
       image: image,
       tools: tools,
     );
+  }
+
+  /// Total model context in tokens, shared by input and output.
+  Future<int> getContextSize() async {
+    await requireAvailable(EdgeGenAIFeature.prompt);
+    return EdgeGenAIPlatform.instance.getContextSize();
+  }
+
+  void _requireMemory() {
+    if (!useMemory) throw StateError('Create the prompt with useMemory: true.');
+  }
+
+  /// Export an opaque, platform-specific snapshot. Store it privately.
+  Future<Uint8List> saveConversation() async {
+    _requireMemory();
+    return EdgeGenAIPlatform.instance.saveConversation(_sessionId);
+  }
+
+  /// Restore a trusted snapshot with the same tools and system instructions.
+  Future<void> restoreConversation(Uint8List snapshot) async {
+    _requireMemory();
+    if (snapshot.isEmpty) throw ArgumentError('Empty conversation snapshot.');
+    await EdgeGenAIPlatform.instance.restoreConversation(_sessionId, snapshot);
+  }
+
+  /// Reduce older messages while retaining recent conversation context.
+  Future<void> compactHistory() async {
+    _requireMemory();
+    await requireAvailable(EdgeGenAIFeature.prompt);
+    await EdgeGenAIPlatform.instance.compactHistory(_sessionId);
   }
 
   /// Clears this instance's remembered conversation history so the next

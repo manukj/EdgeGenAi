@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'edge_gen_ai_availability.dart';
 import 'edge_gen_ai_download_progress.dart';
 import 'edge_gen_ai_platform_interface.dart';
+import 'src/capabilities.dart';
 
 /// The on-device image description feature.
 ///
@@ -29,7 +30,8 @@ class EdgeGenAIImageDescriber {
 
   /// Describes the image encoded in [imageBytes] (for example PNG or JPEG
   /// bytes) and returns the description.
-  Future<String> describeImage(Uint8List imageBytes) {
+  Future<String> describeImage(Uint8List imageBytes) async {
+    await requireAvailable(EdgeGenAIFeature.imageDescription);
     return EdgeGenAIPlatform.instance.describeImage(imageBytes);
   }
 }

@@ -66,6 +66,12 @@ abstract class EdgeGenAIPlatform extends PlatformInterface {
     throw UnimplementedError('generateContent() has not been implemented.');
   }
 
+  Future<int> getContextSize() => throw UnimplementedError();
+  Future<Uint8List> saveConversation(String id) => throw UnimplementedError();
+  Future<void> restoreConversation(String id, Uint8List snapshot) =>
+      throw UnimplementedError();
+  Future<void> compactHistory(String id) => throw UnimplementedError();
+
   /// Clears the conversation history remembered for [sessionId] so that
   /// instance's next [generateContent] call starts a fresh conversation.
   ///

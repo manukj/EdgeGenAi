@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'function_calling_page.dart';
 import 'examples_page.dart';
+import 'device_features.dart';
 
 void main() {
   runApp(const MyApp());
@@ -60,46 +61,165 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
+  Map<EdgeGenAIFeature, EdgeGenAIAvailability>? _status;
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final entries = await Future.wait(
+      EdgeGenAIFeature.values.map((feature) async {
+        try {
+          return MapEntry(feature, await feature.checkAvailability());
+        } on Exception {
+          return MapEntry(feature, EdgeGenAIAvailability.unavailable);
+        }
+      }),
+    );
+    if (!mounted) return;
+    setState(() {
+      _status = Map.fromEntries(entries);
+      _checking = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final status = _status ?? const <EdgeGenAIFeature, EdgeGenAIAvailability>{};
+    final tabs = <Tab>[];
+    final pages = <Widget>[];
+    bool ready(EdgeGenAIFeature feature) =>
+        status[feature] == EdgeGenAIAvailability.available;
+
+    void add(
+      EdgeGenAIFeature feature,
+      String title,
+      IconData icon,
+      Widget page,
+    ) {
+      final state = status[feature];
+      if (state == null || state == EdgeGenAIAvailability.unavailable) return;
+      tabs.add(Tab(icon: Icon(icon), text: title));
+      pages.add(
+        KeyedSubtree(
+          key: ValueKey(title),
+          child: ready(feature)
+              ? page
+              : ModelSetup(
+                  feature: feature,
+                  status: state,
+                  onRefresh: _refresh,
+                ),
+        ),
+      );
+    }
+
+    add(
+      EdgeGenAIFeature.prompt,
+      'Chat',
+      Icons.chat_bubble_outline,
+      ChatPage(
+        canThink: ready(EdgeGenAIFeature.thinkingMode),
+        canInstruct: ready(EdgeGenAIFeature.systemInstructions),
+        canAttach: ready(EdgeGenAIFeature.imageDescription),
+      ),
+    );
+    if (ready(EdgeGenAIFeature.prompt)) {
+      add(
+        EdgeGenAIFeature.prompt,
+        'Function calling',
+        Icons.call_outlined,
+        FunctionCallingPage(onThemeChanged: _setTheme),
+      );
+    }
+    add(
+      EdgeGenAIFeature.summarization,
+      'Summarize',
+      Icons.summarize_outlined,
+      const SummarizePage(),
+    );
+    add(
+      EdgeGenAIFeature.proofreading,
+      'Proofread',
+      Icons.spellcheck,
+      const ProofreadPage(),
+    );
+    add(
+      EdgeGenAIFeature.rewriting,
+      'Rewrite',
+      Icons.auto_fix_high,
+      const RewritePage(),
+    );
+    add(
+      EdgeGenAIFeature.imageDescription,
+      'Describe image',
+      Icons.image_outlined,
+      const ImageDescriptionPage(),
+    );
+    for (final item in deviceDemos.entries) {
+      if (item.key == EdgeGenAIFeature.agent &&
+          !ready(EdgeGenAIFeature.prompt)) {
+        continue;
+      }
+      add(
+        item.key,
+        item.value.title,
+        item.value.icon,
+        DeviceDemo(
+          feature: item.key,
+          canUseFunctions: ready(EdgeGenAIFeature.appFunctions),
+        ),
+      );
+    }
+    if (ready(EdgeGenAIFeature.prompt)) {
+      add(
+        EdgeGenAIFeature.prompt,
+        'Example',
+        Icons.widgets_outlined,
+        const ExamplesPage(),
+      );
+    }
     return MaterialApp(
       title: 'EdgeGenAi',
       themeMode: _themeMode,
       theme: MyApp._theme(Brightness.light, _themeColor),
       darkTheme: MyApp._theme(Brightness.dark, _themeColor),
       home: DefaultTabController(
-        length: 7,
+        length: tabs.length,
         child: Scaffold(
           appBar: AppBar(
             title: const Text(
               'EdgeGenAi',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
-            bottom: const TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                Tab(icon: Icon(Icons.chat_bubble_outline), text: 'Chat'),
-                Tab(icon: Icon(Icons.call_outlined), text: 'Function calling'),
-                Tab(icon: Icon(Icons.summarize_outlined), text: 'Summarize'),
-                Tab(icon: Icon(Icons.spellcheck), text: 'Proofread'),
-                Tab(icon: Icon(Icons.auto_fix_high), text: 'Rewrite'),
-                Tab(icon: Icon(Icons.image_outlined), text: 'Describe image'),
-                Tab(icon: Icon(Icons.widgets_outlined), text: 'Example'),
-              ],
-            ),
-          ),
-          body: TabBarView(
-            children: [
-              const ChatPage(),
-              FunctionCallingPage(onThemeChanged: _setTheme),
-              const SummarizePage(),
-              const ProofreadPage(),
-              const RewritePage(),
-              const ImageDescriptionPage(),
-              const ExamplesPage(),
+            actions: [
+              IconButton(
+                onPressed: _checking ? null : _refresh,
+                tooltip: 'Recheck features',
+                icon: const Icon(Icons.refresh),
+              ),
             ],
+            bottom: tabs.isEmpty
+                ? null
+                : TabBar(
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    tabs: tabs,
+                  ),
           ),
+          body: tabs.isEmpty
+              ? Center(
+                  child: _checking
+                      ? const CircularProgressIndicator()
+                      : const Text('No on-device features available.'),
+                )
+              : TabBarView(children: pages),
         ),
       ),
     );
@@ -159,7 +279,15 @@ class _ChatMessage {
 
 /// Chat demo built on [EdgeGenAIPrompt] with conversation memory.
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key});
+  const ChatPage({
+    super.key,
+    this.canThink = false,
+    this.canInstruct = false,
+    this.canAttach = false,
+  });
+  final bool canThink;
+  final bool canInstruct;
+  final bool canAttach;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -167,16 +295,15 @@ class ChatPage extends StatefulWidget {
 
 class _ChatPageState extends State<ChatPage>
     with AutomaticKeepAliveClientMixin {
-  EdgeGenAIAvailability? _availability;
-  EdgeGenAIDownloadProgress? _downloadProgress;
   final List<_ChatMessage> _messages = [];
   bool _isGenerating = false;
-  var _prompt = _buildPrompt(useMemory: true);
-
-  /// Builds a chat prompt with the selected memory behavior.
-  static EdgeGenAIPrompt _buildPrompt({required bool useMemory}) {
-    return EdgeGenAIPrompt(useMemory: useMemory);
-  }
+  bool _thinking = false;
+  bool _managing = false;
+  int? _contextSize;
+  String? _instructions;
+  var _prompt = EdgeGenAIPrompt(useMemory: true);
+  Uint8List? _saved;
+  List<_ChatMessage> _savedMessages = [];
 
   final _promptController = TextEditingController();
   Uint8List? _pendingImage;
@@ -187,7 +314,7 @@ class _ChatPageState extends State<ChatPage>
   @override
   void initState() {
     super.initState();
-    initPlatformState();
+    _loadContextSize();
   }
 
   @override
@@ -196,34 +323,52 @@ class _ChatPageState extends State<ChatPage>
     super.dispose();
   }
 
-  Future<void> initPlatformState() async {
-    EdgeGenAIAvailability availability;
+  Future<void> _loadContextSize() async {
     try {
-      availability = await _prompt.checkAvailability();
-    } on PlatformException {
-      availability = EdgeGenAIAvailability.unavailable;
+      final size = await _prompt.getContextSize();
+      if (mounted) setState(() => _contextSize = size);
+    } on UnsupportedError {
+      return;
+    } on Exception {
+      // Chat still works if the model cannot report a token limit.
     }
-
-    if (!mounted) return;
-
-    setState(() {
-      _availability = availability;
-    });
   }
 
-  void _downloadModel() {
-    _prompt.downloadModel().listen(
-      (progress) {
-        if (!mounted) return;
-        setState(() => _downloadProgress = progress);
-      },
-      onError: (Object error) {
-        if (!mounted) return;
+  Future<void> _manage(String action) async {
+    setState(() => _managing = true);
+    try {
+      switch (action) {
+        case 'Save':
+          _saved = await _prompt.saveConversation();
+          _savedMessages = List.of(_messages);
+        case 'Restore':
+          await _prompt.restoreConversation(_saved!);
+          _messages
+            ..clear()
+            ..addAll(_savedMessages);
+        case 'Compact':
+          await _prompt.compactHistory();
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(switch (action) {
+              'Save' => 'Saved for this demo session.',
+              'Restore' => 'Conversation restored.',
+              _ => 'Model history compacted.',
+            }),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Download failed: $error')));
-      },
-    );
+        ).showSnackBar(SnackBar(content: Text('$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _managing = false);
+    }
   }
 
   Future<void> _pickImage() async {
@@ -250,7 +395,13 @@ class _ChatPageState extends State<ChatPage>
     _promptController.clear();
 
     _prompt
-        .generateContent(prompt, image: image)
+        .generateContent(
+          prompt,
+          image: image,
+          options: _thinking && widget.canThink
+              ? EdgeGenAIGenerationOptions(thinkingMode: true)
+              : null,
+        )
         .listen(
           (chunk) {
             if (!mounted) return;
@@ -287,7 +438,11 @@ class _ChatPageState extends State<ChatPage>
     // useMemory is fixed per EdgeGenAIPrompt instance, so switching it means
     // starting a fresh conversation on a new instance.
     setState(() {
-      _prompt = _buildPrompt(useMemory: useMemory);
+      _prompt.resetConversation();
+      _prompt = EdgeGenAIPrompt(
+        useMemory: useMemory,
+        systemInstructions: _instructions,
+      );
       _messages.clear();
     });
   }
@@ -295,61 +450,78 @@ class _ChatPageState extends State<ChatPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final canDownload = _availability == EdgeGenAIAvailability.downloadable;
     final colorScheme = Theme.of(context).colorScheme;
+    final busy = _isGenerating || _managing;
     return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerLow,
-            border: Border(
-              bottom: BorderSide(color: colorScheme.outlineVariant),
-            ),
-          ),
-          child: Row(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             children: [
-              Icon(
-                switch (_availability) {
-                  EdgeGenAIAvailability.available => Icons.check_circle,
-                  EdgeGenAIAvailability.downloadable => Icons.cloud_download,
-                  null => Icons.hourglass_empty,
-                  _ => Icons.error_outline,
-                },
-                size: 18,
-                color: colorScheme.secondary,
+              if (_contextSize != null) Text('$_contextSize tokens'),
+              FilterChip(
+                label: const Text('Memory'),
+                selected: _prompt.useMemory,
+                onSelected: busy ? null : _setUseMemory,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Availability: ${_availability?.name ?? 'Checking...'}'
-                  '${_downloadProgress != null ? ' — ${_downloadProgress!.status.name}'
-                            '${_downloadProgress!.bytesDownloaded != null ? ' (${_downloadProgress!.bytesDownloaded} bytes)' : ''}' : ''}',
-                  style: Theme.of(context).textTheme.bodySmall,
+              if (widget.canThink)
+                FilterChip(
+                  label: const Text('Thinking'),
+                  selected: _thinking,
+                  onSelected: busy
+                      ? null
+                      : (value) => setState(() => _thinking = value),
                 ),
-              ),
-              if (canDownload)
-                TextButton(
-                  onPressed: _downloadModel,
-                  child: const Text('Download'),
+              if (_prompt.useMemory)
+                PopupMenuButton<String>(
+                  tooltip: 'Manage conversation',
+                  enabled: !busy,
+                  icon: const Icon(Icons.history),
+                  onSelected: _manage,
+                  itemBuilder: (_) => [
+                    for (final action in ['Save', 'Restore', 'Compact'])
+                      PopupMenuItem(
+                        value: action,
+                        enabled: action == 'Restore'
+                            ? _saved != null
+                            : _messages.isNotEmpty,
+                        child: Text(action),
+                      ),
+                  ],
                 ),
-              Tooltip(
-                message: 'Conversation memory',
-                child: Icon(
-                  Icons.memory,
-                  size: 18,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              Switch(value: _prompt.useMemory, onChanged: _setUseMemory),
               IconButton(
-                onPressed: _messages.isEmpty ? null : _resetConversation,
-                icon: const Icon(Icons.refresh),
+                onPressed: busy || _messages.isEmpty
+                    ? null
+                    : _resetConversation,
+                icon: const Icon(Icons.add_comment_outlined),
                 tooltip: 'New conversation',
               ),
             ],
           ),
         ),
+        if (widget.canInstruct && _messages.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextFormField(
+              initialValue: _instructions,
+              enabled: !busy,
+              decoration: const InputDecoration(
+                labelText: 'System instructions (optional)',
+              ),
+              onChanged: (value) {
+                _instructions = value.trim().isEmpty ? null : value.trim();
+                _prompt = EdgeGenAIPrompt(
+                  useMemory: _prompt.useMemory,
+                  systemInstructions: _instructions,
+                );
+                _saved = null;
+                _savedMessages = [];
+              },
+            ),
+          ),
+        if (_managing) const LinearProgressIndicator(),
         Expanded(
           child: _messages.isEmpty
               ? Center(
@@ -475,11 +647,12 @@ class _ChatPageState extends State<ChatPage>
                   ),
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: _isGenerating ? null : _pickImage,
-                      icon: const Icon(Icons.image_outlined),
-                      tooltip: 'Attach image',
-                    ),
+                    if (widget.canAttach)
+                      IconButton(
+                        onPressed: busy ? null : _pickImage,
+                        icon: const Icon(Icons.image_outlined),
+                        tooltip: 'Attach image',
+                      ),
                     Expanded(
                       child: TextField(
                         controller: _promptController,
@@ -501,7 +674,9 @@ class _ChatPageState extends State<ChatPage>
                     ),
                     const SizedBox(width: 8),
                     IconButton.filled(
-                      onPressed: _isGenerating
+                      onPressed: _managing
+                          ? null
+                          : _isGenerating
                           ? _stopGeneration
                           : _generateContent,
                       icon: _isGenerating

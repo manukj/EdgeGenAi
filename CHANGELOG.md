@@ -1,3 +1,11 @@
+## Unreleased
+
+- Add system instructions, context size, conversation snapshots and manual history compaction on Android, iOS and macOS.
+- Upgrade Android to Kotlin 2.3.21, ML Kit Prompt and Schema 1.0.0 and Image Description beta2.
+- Prefer native Android function calls where available and preserve validated fallbacks.
+- Add Android thinking, agents, optional AppFunctions, embeddings, decisions, speech recognition, speech translation and read-aloud word ranges.
+- Check device capabilities before showing example controls. Android-only features use the same Flutter import and report unavailable on Apple devices.
+
 ## 0.4.0
 
 - Adds macOS support.

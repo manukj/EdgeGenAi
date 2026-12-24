@@ -1,6 +1,7 @@
 import 'edge_gen_ai_availability.dart';
 import 'edge_gen_ai_download_progress.dart';
 import 'edge_gen_ai_platform_interface.dart';
+import 'src/capabilities.dart';
 
 /// The on-device proofreading feature: fixes grammar, spelling, and
 /// punctuation without changing the text's meaning.
@@ -27,7 +28,8 @@ class EdgeGenAIProofreader {
   }
 
   /// Proofreads [text] and returns the corrected text.
-  Future<String> proofread(String text) {
+  Future<String> proofread(String text) async {
+    await requireAvailable(EdgeGenAIFeature.proofreading);
     return EdgeGenAIPlatform.instance.proofread(text);
   }
 }

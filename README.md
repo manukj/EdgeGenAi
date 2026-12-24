@@ -7,50 +7,54 @@
 A Flutter plugin for **on-device** generative AI. It uses Apple's Foundation
 Models (iOS/macOS) and Google's Gemini Nano via ML Kit GenAI (Android).
 
-- 📡 **No network calls**
-- 🔑 **No cloud API keys required**
-- 🔒 **On Device and no data leaves your app**
+Inference runs on the device. Model downloads may need a network connection.
+Your own tool callbacks and Android AppFunctions control what data they access or share.
 
-Uses your device's built-in AI model—no model files to manage.
+## Requirements
 
-> [!IMPORTANT]
-> **Platform versions matter a lot here:**
->
-> - **iOS 26+** required, with Apple Intelligence enabled in Settings.
->   **iOS 27+** required for image input (Foundation Models `Attachment`, Beta).
-> - **macOS 26+** required on an Apple Intelligence-capable Mac, with Apple
->   Intelligence enabled. **macOS 27+** required for image input (Beta).
-> - **Android** API 26+ on a device with Gemini Nano/AICore support
->   (e.g. Pixel 8+, Samsung S23+). **Android's backend is Beta** —
->   ML Kit GenAI APIs have no SLA or backward-compatibility guarantee.
->   See [ML Kit GenAI](https://developers.google.com/ml-kit/genai).
->
-> Use `checkAvailability()` to detect unsupported OS versions, disabled
-> Apple Intelligence, or missing AICore support at runtime.
+- Android API 26+ with a compatible AICore device. Use Kotlin 2.3 or later. The plugin
+  uses ML Kit Prompt 1.0.0. Availability of native tools, thinking, agents, embeddings,
+  decisions and speech varies with the model, device and locale.
+- iOS or macOS 26+ with Apple Intelligence. Image input and description require
+  27+ and an SDK that includes image attachments.
+- The example's optional Jetpack AppFunctions service uses compile SDK 37,
+  Android Gradle Plugin 9.1.1 and Gradle 9.3.1. Apps using only Dart tools
+  don't need to register a service.
 
-## Features
+## Features and example display list
 
-✅ Supported · 🟡 Beta / device-dependent · 🔜 Planned
+Use one import, `package:edge_gen_ai/edge_gen_ai.dart`. Show each feature only after
+checking its availability. A supported platform does not guarantee device support.
 
-| Feature             | API                                       |    iOS    |               Android               |   macOS   | Windows |
-| :------------------ | :---------------------------------------- | :-------: | :---------------------------------: | :-------: | :-----: |
-| Text generation     | `EdgeGenAIPrompt.generateContent()`       |    ✅     |                 ✅                  |    ✅     |   🔜    |
-| Streaming responses | `generateContent()`                       |    ✅     |                 ✅                  |    ✅     |   🔜    |
-| Image input         | `generateContent(image: ...)`             |  🟡 27+   |        🟡 Compatible devices        |  🟡 27+   |   🔜    |
-| Image description   | `EdgeGenAIImageDescriber.describeImage()` |  🟡 27+   |           🟡 Gemini Nano            |  🟡 27+   |   🔜    |
-| Text summarization  | `EdgeGenAISummarizer.summarize()`         |    ✅     |                 ✅                  |    ✅     |   🔜    |
-| Proofreading        | `EdgeGenAIProofreader.proofread()`        |    ✅     |                 ✅                  |    ✅     |   🔜    |
-| Rewriting           | `EdgeGenAIRewriter.rewrite()`             |    ✅     |                 ✅                  |    ✅     |   🔜    |
-| Tool calling        | `EdgeGenAITool`                           | ✅ Native | ✅ Structured output + text parsing | ✅ Native |   🔜    |
-| Conversation memory | `EdgeGenAIPrompt(useMemory: true)`        |    ✅     |         ✅ App-managed RAM          |    ✅     |   🔜    |
-| Availability        | `checkAvailability()`                     |    ✅     |                 ✅                  |    ✅     |   🔜    |
-| Model download      | `downloadModel()`                         |  ✅ None  |             ✅ Progress             |  ✅ None  |   🔜    |
+| Show in the example | Android | iOS and macOS | Display when |
+| --- | --- | --- | --- |
+| Chat, streamed replies, Stop and New conversation | Yes | Yes | Prompt is ready |
+| Context size in tokens | Yes | Yes | The model reports its limit |
+| System instructions | Yes | Yes | Supported and before the first message |
+| Memory, Save, Restore and Compact | Yes | Yes | Memory is enabled for conversation actions |
+| Attach image and Describe image | Device dependent | 27+ | Image support is available |
+| Function calling and Expense Tracker | Native or fallback | Native | Prompt is ready |
+| Summarize, Proofread and Rewrite | Yes | Yes | Check each task separately |
+| Thinking switch | Yes | Hidden | Thinking mode is available |
+| Agent, Stop, Save, Restore and Reset | Yes | Hidden | Agent is available |
+| AppFunctions selection inside Agent | Yes | Hidden | The host app has discoverable functions |
+| Embeddings, cosine similarity and token count | Yes | Hidden | Embedding model is available |
+| Decisions, confidence and probabilities | Yes | Hidden | Decisions API is available |
+| Transcribe with word timestamps | Yes | Hidden | Recognition supports the selected locale |
+| Read aloud with live word highlighting and Stop | Yes | Hidden | A voice is available |
+| Translate speech to text | Yes | Hidden | The language pair is supported |
+| Download model | Yes | Hidden | Model is downloadable |
+| Recheck features | Yes | Yes | Always |
 
-Android note: ML Kit does not provide native tool calling or conversation
-memory. The plugin supports both: 🛠️ tool calls use structured output when
-available, with text parsing and JSON validation as a fallback, then run the
-Dart callback; 🧠 memory keeps recent messages and summaries in RAM per prompt
-instance.
+The example hides unavailable tabs. It shows setup information for models that
+aren't ready. Apple manages downloads. Android-only inference calls on Apple
+throw `UnsupportedError` before making a native call. A model awaiting download
+can return `downloadable` and needs setup before inference.
+
+Android prefers [native function calling](https://developers.google.com/ml-kit/genai/prompt/android/function-calling)
+on supported Gemini Nano 4 devices, then structured output, then validated text.
+A prompt accepts at most one selected tool on Android. The plugin checks the name
+and arguments before calling Dart and never retries an executed action through a fallback.
 
 ## Demo
 
@@ -108,6 +112,79 @@ await for (final chunk in chat.generateContent('What is my name?')) {
 }
 await chat.resetConversation(); // start fresh
 ```
+
+### Context, instructions and snapshots
+
+```dart
+final canInstruct = await EdgeGenAIFeature.systemInstructions.checkAvailability();
+final chat = EdgeGenAIPrompt(
+  useMemory: true,
+  systemInstructions: canInstruct == EdgeGenAIAvailability.available
+      ? 'Answer in two sentences.' : null,
+);
+final limit = await chat.getContextSize();
+final thinking = await EdgeGenAIFeature.thinkingMode.checkAvailability();
+await chat.generateContent('Help me plan a picnic.',
+  options: EdgeGenAIGenerationOptions(
+    thinkingMode: thinking == EdgeGenAIAvailability.available,
+  ),
+).drain<void>();
+final snapshot = await chat.saveConversation();
+await chat.resetConversation();
+await chat.restoreConversation(snapshot);
+await chat.compactHistory();
+```
+
+The context limit includes inputs and outputs. Apple reports the model's
+[current context size](https://developer.apple.com/documentation/foundationmodels/detecting-available-apple-foundation-models).
+Android summarizes older turns to fit. Apple checks the text budget on 26.4+
+with a compatible SDK. Manual compaction is available on both platforms.
+Compaction replaces older turns with a text summary and can lose detail.
+
+Snapshots contain private conversation data. Store them securely in your app and
+restore only trusted snapshots on the same platform with the same tools and
+instructions. Prompt snapshots are bytes. Agent snapshots are strings. The example
+keeps one snapshot in memory for each demo. It does not write chats to disk.
+
+### Android features
+
+```dart
+const embedder = EdgeGenAIEmbedder();
+if (await embedder.checkAvailability() == EdgeGenAIAvailability.available) {
+  final count = await embedder.countTokens('coffee');
+  final vector = await embedder.embed('coffee'); // Optional dimensions argument.
+  final score = EdgeGenAIEmbedder.similarity(vector, await embedder.embed('latte'));
+  print('$count tokens, similarity $score');
+}
+
+const decisions = EdgeGenAIDecision();
+if (await decisions.checkAvailability() == EdgeGenAIAvailability.available) {
+  final result = await decisions.classify('Train delayed', 'Topic?', ['Travel', 'Food']);
+  print('${result.label} with confidence ${result.confidence}');
+}
+```
+
+- Compare embeddings from the same model and dimension. The app stores and
+  ranks its own documents. Use `ask` for boolean decisions and `score` for
+  ordered levels. Probabilities follow the supplied labels.
+- Use `EdgeGenAIAgent(instructions: 'Help plan my day.').run(message)` for
+  multi-step sessions. Set `maxTurns` and `compactAfterTurns` to control limits.
+  Use `saveConversation()`, `restoreConversation(snapshot)`, `resetConversation()`
+  and `stop()` on the same agent instance.
+- [Register AppFunctions](https://developers.google.com/ml-kit/genai/agent/android/define-tools)
+  in the Android host. Check `EdgeGenAIAppFunctions().checkAvailability()`,
+  discover names with `discover()` and explicitly pass allowed names to
+  `EdgeGenAIAgent(appFunctions: names, instructions: ...)`. The default list is empty.
+  Allow only actions safe to run automatically. The example exposes a read-only date function.
+- `EdgeGenAISpeechRecognizer(locale: 'en-US').transcribe(pcm)` returns text and
+  word start times in milliseconds. `EdgeGenAISpeechTranslator(source: 'en-US',
+  target: 'es-ES').translate(pcm)` returns translated text. Both accept raw
+  16 kHz mono, little-endian 16-bit PCM bytes. No microphone permission is required.
+- `EdgeGenAITextToSpeech(locale: 'en-US').speak(text, onWord: (start, end) {})`
+  reports UTF-16 offsets with an exclusive end. Use `stop()` to stop playback.
+- Call each client's `checkAvailability()` with the desired locale. If the status
+  is `downloadable`, await its `downloadModel()` and check again. The example uses
+  US English input and Spanish (Spain) translation.
 
 ### Stopping a response
 

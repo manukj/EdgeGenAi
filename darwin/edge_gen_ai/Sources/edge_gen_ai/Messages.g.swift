@@ -219,6 +219,16 @@ enum EdgeGenAIFeature: Int, CaseIterable {
   case rewriting = 3
   /// The image description feature (`EdgeGenAIImageDescriber`).
   case imageDescription = 4
+  case systemInstructions = 5
+  case nativeFunctionCalling = 6
+  case thinkingMode = 7
+  case agent = 8
+  case appFunctions = 9
+  case embeddings = 10
+  case decisions = 11
+  case speechRecognition = 12
+  case textToSpeech = 13
+  case speechTranslation = 14
 }
 
 /// The style `EdgeGenAIRewriter` rewrites text into.
@@ -248,6 +258,12 @@ enum EdgeGenAIDownloadStatus: Int, CaseIterable {
   case inProgress = 1
   /// The download finished and the model is ready to use.
   case completed = 2
+}
+
+enum EdgeGenAIDecisionKind: Int, CaseIterable {
+  case boolean = 0
+  case choice = 1
+  case score = 2
 }
 
 /// The model-facing description of a tool the app exposes to the model.
@@ -320,10 +336,14 @@ struct EdgeGenAIToolDefinition: Hashable, CustomStringConvertible {
 
 /// Optional parameters controlling how the model generates its response.
 ///
-/// Only fields supported by both Android and iOS are exposed here.
+/// Check feature availability before enabling optional capabilities.
 ///
 /// Generated class from Pigeon that represents data sent in messages.
 struct EdgeGenAIGenerationOptions: Hashable, CustomStringConvertible {
+  /// Android only. Enable on devices that report thinkingMode support.
+  var thinkingMode: Bool? = nil
+  /// Fixed for the lifetime of a conversation.
+  var systemInstructions: String? = nil
   /// Controls the randomness of the output. Higher values produce more
   /// creative (less predictable) responses.
   var temperature: Double? = nil
@@ -333,16 +353,22 @@ struct EdgeGenAIGenerationOptions: Hashable, CustomStringConvertible {
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
   static func fromList(_ pigeonVar_list: [Any?]) -> EdgeGenAIGenerationOptions? {
-    let temperature: Double? = nilOrValue(pigeonVar_list[0])
-    let maxOutputTokens: Int64? = nilOrValue(pigeonVar_list[1])
+    let thinkingMode: Bool? = nilOrValue(pigeonVar_list[0])
+    let systemInstructions: String? = nilOrValue(pigeonVar_list[1])
+    let temperature: Double? = nilOrValue(pigeonVar_list[2])
+    let maxOutputTokens: Int64? = nilOrValue(pigeonVar_list[3])
 
     return EdgeGenAIGenerationOptions(
+      thinkingMode: thinkingMode,
+      systemInstructions: systemInstructions,
       temperature: temperature,
       maxOutputTokens: maxOutputTokens
     )
   }
   func toList() -> [Any?] {
     return [
+      thinkingMode,
+      systemInstructions,
       temperature,
       maxOutputTokens,
     ]
@@ -351,17 +377,19 @@ struct EdgeGenAIGenerationOptions: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return MessagesPigeonInternal.deepEquals(lhs.temperature, rhs.temperature) && MessagesPigeonInternal.deepEquals(lhs.maxOutputTokens, rhs.maxOutputTokens)
+    return MessagesPigeonInternal.deepEquals(lhs.thinkingMode, rhs.thinkingMode) && MessagesPigeonInternal.deepEquals(lhs.systemInstructions, rhs.systemInstructions) && MessagesPigeonInternal.deepEquals(lhs.temperature, rhs.temperature) && MessagesPigeonInternal.deepEquals(lhs.maxOutputTokens, rhs.maxOutputTokens)
   }
 
   func hash(into hasher: inout Hasher) {
     hasher.combine("EdgeGenAIGenerationOptions")
+    MessagesPigeonInternal.deepHash(value: thinkingMode, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: systemInstructions, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: temperature, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: maxOutputTokens, hasher: &hasher)
   }
 
   public var description: String {
-    return "EdgeGenAIGenerationOptions(temperature: \(String(describing: temperature)), maxOutputTokens: \(String(describing: maxOutputTokens)))"
+    return "EdgeGenAIGenerationOptions(thinkingMode: \(String(describing: thinkingMode)), systemInstructions: \(String(describing: systemInstructions)), temperature: \(String(describing: temperature)), maxOutputTokens: \(String(describing: maxOutputTokens)))"
   }
 }
 
@@ -410,6 +438,182 @@ struct EdgeGenAIDownloadProgress: Hashable, CustomStringConvertible {
   }
 }
 
+/// Generated class from Pigeon that represents data sent in messages.
+struct EdgeGenAIDecisionResult: Hashable, CustomStringConvertible {
+  var confidence: Double
+  var value: Bool? = nil
+  var label: String? = nil
+  var score: Double? = nil
+  /// Probabilities in input order, or [false, true] for a boolean.
+  var probabilities: [Double]
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> EdgeGenAIDecisionResult? {
+    let confidence = pigeonVar_list[0] as! Double
+    let value: Bool? = nilOrValue(pigeonVar_list[1])
+    let label: String? = nilOrValue(pigeonVar_list[2])
+    let score: Double? = nilOrValue(pigeonVar_list[3])
+    let probabilities = pigeonVar_list[4] as! [Double]
+
+    return EdgeGenAIDecisionResult(
+      confidence: confidence,
+      value: value,
+      label: label,
+      score: score,
+      probabilities: probabilities
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      confidence,
+      value,
+      label,
+      score,
+      probabilities,
+    ]
+  }
+  static func == (lhs: EdgeGenAIDecisionResult, rhs: EdgeGenAIDecisionResult) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.confidence, rhs.confidence) && MessagesPigeonInternal.deepEquals(lhs.value, rhs.value) && MessagesPigeonInternal.deepEquals(lhs.label, rhs.label) && MessagesPigeonInternal.deepEquals(lhs.score, rhs.score) && MessagesPigeonInternal.deepEquals(lhs.probabilities, rhs.probabilities)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("EdgeGenAIDecisionResult")
+    MessagesPigeonInternal.deepHash(value: confidence, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: value, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: label, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: score, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: probabilities, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "EdgeGenAIDecisionResult(confidence: \(String(describing: confidence)), value: \(String(describing: value)), label: \(String(describing: label)), score: \(String(describing: score)), probabilities: \(String(describing: probabilities)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct EdgeGenAIWord: Hashable, CustomStringConvertible {
+  var text: String
+  var timestampMs: Int64
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> EdgeGenAIWord? {
+    let text = pigeonVar_list[0] as! String
+    let timestampMs = pigeonVar_list[1] as! Int64
+
+    return EdgeGenAIWord(
+      text: text,
+      timestampMs: timestampMs
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      text,
+      timestampMs,
+    ]
+  }
+  static func == (lhs: EdgeGenAIWord, rhs: EdgeGenAIWord) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.text, rhs.text) && MessagesPigeonInternal.deepEquals(lhs.timestampMs, rhs.timestampMs)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("EdgeGenAIWord")
+    MessagesPigeonInternal.deepHash(value: text, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: timestampMs, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "EdgeGenAIWord(text: \(String(describing: text)), timestampMs: \(String(describing: timestampMs)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct EdgeGenAITranscript: Hashable, CustomStringConvertible {
+  var text: String
+  var words: [EdgeGenAIWord]
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> EdgeGenAITranscript? {
+    let text = pigeonVar_list[0] as! String
+    let words = pigeonVar_list[1] as! [EdgeGenAIWord]
+
+    return EdgeGenAITranscript(
+      text: text,
+      words: words
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      text,
+      words,
+    ]
+  }
+  static func == (lhs: EdgeGenAITranscript, rhs: EdgeGenAITranscript) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.text, rhs.text) && MessagesPigeonInternal.deepEquals(lhs.words, rhs.words)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("EdgeGenAITranscript")
+    MessagesPigeonInternal.deepHash(value: text, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: words, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "EdgeGenAITranscript(text: \(String(describing: text)), words: \(String(describing: words)))"
+  }
+}
+
+/// Generated class from Pigeon that represents data sent in messages.
+struct EdgeGenAIAgentReply: Hashable, CustomStringConvertible {
+  var text: String
+  var snapshot: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> EdgeGenAIAgentReply? {
+    let text = pigeonVar_list[0] as! String
+    let snapshot = pigeonVar_list[1] as! String
+
+    return EdgeGenAIAgentReply(
+      text: text,
+      snapshot: snapshot
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      text,
+      snapshot,
+    ]
+  }
+  static func == (lhs: EdgeGenAIAgentReply, rhs: EdgeGenAIAgentReply) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.text, rhs.text) && MessagesPigeonInternal.deepEquals(lhs.snapshot, rhs.snapshot)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("EdgeGenAIAgentReply")
+    MessagesPigeonInternal.deepHash(value: text, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: snapshot, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "EdgeGenAIAgentReply(text: \(String(describing: text)), snapshot: \(String(describing: snapshot)))"
+  }
+}
+
 private class MessagesPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -438,11 +642,25 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 133:
-      return EdgeGenAIToolDefinition.fromList(self.readValue() as! [Any?])
+      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
+      if let enumResultAsInt = enumResultAsInt {
+        return EdgeGenAIDecisionKind(rawValue: enumResultAsInt)
+      }
+      return nil
     case 134:
-      return EdgeGenAIGenerationOptions.fromList(self.readValue() as! [Any?])
+      return EdgeGenAIToolDefinition.fromList(self.readValue() as! [Any?])
     case 135:
+      return EdgeGenAIGenerationOptions.fromList(self.readValue() as! [Any?])
+    case 136:
       return EdgeGenAIDownloadProgress.fromList(self.readValue() as! [Any?])
+    case 137:
+      return EdgeGenAIDecisionResult.fromList(self.readValue() as! [Any?])
+    case 138:
+      return EdgeGenAIWord.fromList(self.readValue() as! [Any?])
+    case 139:
+      return EdgeGenAITranscript.fromList(self.readValue() as! [Any?])
+    case 140:
+      return EdgeGenAIAgentReply.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -463,14 +681,29 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? EdgeGenAIDownloadStatus {
       super.writeByte(132)
       super.writeValue(value.rawValue)
-    } else if let value = value as? EdgeGenAIToolDefinition {
+    } else if let value = value as? EdgeGenAIDecisionKind {
       super.writeByte(133)
-      super.writeValue(value.toList())
-    } else if let value = value as? EdgeGenAIGenerationOptions {
+      super.writeValue(value.rawValue)
+    } else if let value = value as? EdgeGenAIToolDefinition {
       super.writeByte(134)
       super.writeValue(value.toList())
-    } else if let value = value as? EdgeGenAIDownloadProgress {
+    } else if let value = value as? EdgeGenAIGenerationOptions {
       super.writeByte(135)
+      super.writeValue(value.toList())
+    } else if let value = value as? EdgeGenAIDownloadProgress {
+      super.writeByte(136)
+      super.writeValue(value.toList())
+    } else if let value = value as? EdgeGenAIDecisionResult {
+      super.writeByte(137)
+      super.writeValue(value.toList())
+    } else if let value = value as? EdgeGenAIWord {
+      super.writeByte(138)
+      super.writeValue(value.toList())
+    } else if let value = value as? EdgeGenAITranscript {
+      super.writeByte(139)
+      super.writeValue(value.toList())
+    } else if let value = value as? EdgeGenAIAgentReply {
+      super.writeByte(140)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -498,6 +731,10 @@ var messagesPigeonMethodCodec = FlutterStandardMethodCodec(readerWriter: Message
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol EdgeGenAIHostApi {
   func checkAvailability(feature: EdgeGenAIFeature, completion: @escaping (Result<EdgeGenAIAvailability, Error>) -> Void)
+  func getContextSize(completion: @escaping (Result<Int64, Error>) -> Void)
+  func saveConversation(sessionId: String) throws -> FlutterStandardTypedData
+  func restoreConversation(sessionId: String, snapshot: FlutterStandardTypedData) throws
+  func compactHistory(sessionId: String, completion: @escaping (Result<Void, Error>) -> Void)
   /// Stores the request for the next `generateContentChunk` event channel
   /// subscription to use.
   ///
@@ -516,6 +753,7 @@ protocol EdgeGenAIHostApi {
   /// Clears the conversation history remembered for [sessionId] so that
   /// instance's next `generateContent` call starts a fresh conversation.
   func resetConversation(sessionId: String) throws
+  /// Stops the active generation for [sessionId]. It does not clear memory.
   func stopGeneration(sessionId: String) throws
   /// Summarizes [text] and returns the summary.
   func summarize(text: String, completion: @escaping (Result<String, Error>) -> Void)
@@ -550,6 +788,69 @@ class EdgeGenAIHostApiSetup {
       }
     } else {
       checkAvailabilityChannel.setMessageHandler(nil)
+    }
+    let getContextSizeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.getContextSize\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      getContextSizeChannel.setMessageHandler { _, reply in
+        api.getContextSize { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      getContextSizeChannel.setMessageHandler(nil)
+    }
+    let saveConversationChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.saveConversation\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      saveConversationChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionIdArg = args[0] as! String
+        do {
+          let result = try api.saveConversation(sessionId: sessionIdArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      saveConversationChannel.setMessageHandler(nil)
+    }
+    let restoreConversationChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.restoreConversation\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      restoreConversationChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionIdArg = args[0] as! String
+        let snapshotArg = args[1] as! FlutterStandardTypedData
+        do {
+          try api.restoreConversation(sessionId: sessionIdArg, snapshot: snapshotArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      restoreConversationChannel.setMessageHandler(nil)
+    }
+    let compactHistoryChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.compactHistory\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      compactHistoryChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionIdArg = args[0] as! String
+        api.compactHistory(sessionId: sessionIdArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      compactHistoryChannel.setMessageHandler(nil)
     }
     /// Stores the request for the next `generateContentChunk` event channel
     /// subscription to use.
@@ -602,6 +903,7 @@ class EdgeGenAIHostApiSetup {
     } else {
       resetConversationChannel.setMessageHandler(nil)
     }
+    /// Stops the active generation for [sessionId]. It does not clear memory.
     let stopGenerationChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.stopGeneration\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       stopGenerationChannel.setMessageHandler { message, reply in
@@ -881,3 +1183,280 @@ class GenerateContentChunkStreamHandler: PigeonEventChannelWrapper<String> {
   }
 }
       
+/// Registered on Android only. Dart checks capabilities before dispatch.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol EdgeGenAIAndroidApi {
+  func speechStatus(feature: EdgeGenAIFeature, locale: String, target: String?, completion: @escaping (Result<EdgeGenAIAvailability, Error>) -> Void)
+  func download(feature: EdgeGenAIFeature, locale: String?, target: String?, completion: @escaping (Result<Void, Error>) -> Void)
+  func embed(text: String, dimensions: Int64?, completion: @escaping (Result<[Double], Error>) -> Void)
+  func countEmbeddingTokens(text: String, completion: @escaping (Result<Int64, Error>) -> Void)
+  func decide(kind: EdgeGenAIDecisionKind, text: String, question: String, labels: [String], completion: @escaping (Result<EdgeGenAIDecisionResult, Error>) -> Void)
+  func transcribe(locale: String, pcm: FlutterStandardTypedData, completion: @escaping (Result<EdgeGenAITranscript, Error>) -> Void)
+  func translateSpeech(locale: String, target: String, pcm: FlutterStandardTypedData, completion: @escaping (Result<String, Error>) -> Void)
+  func speak(locale: String, text: String, requestId: Int64, completion: @escaping (Result<Void, Error>) -> Void)
+  func stopSpeech(requestId: Int64) throws
+  func appFunctions(completion: @escaping (Result<[String], Error>) -> Void)
+  func runAgent(sessionId: String, prompt: String, instructions: String, functionIds: [String], maxTurns: Int64, compactAfterTurns: Int64?, snapshot: String?, completion: @escaping (Result<EdgeGenAIAgentReply, Error>) -> Void)
+  func stopAgent(sessionId: String) throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class EdgeGenAIAndroidApiSetup {
+  static var codec: FlutterStandardMessageCodec { MessagesPigeonCodec.shared }
+  /// Sets up an instance of `EdgeGenAIAndroidApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: EdgeGenAIAndroidApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let speechStatusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.speechStatus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      speechStatusChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let featureArg = args[0] as! EdgeGenAIFeature
+        let localeArg = args[1] as! String
+        let targetArg: String? = nilOrValue(args[2])
+        api.speechStatus(feature: featureArg, locale: localeArg, target: targetArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      speechStatusChannel.setMessageHandler(nil)
+    }
+    let downloadChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.download\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      downloadChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let featureArg = args[0] as! EdgeGenAIFeature
+        let localeArg: String? = nilOrValue(args[1])
+        let targetArg: String? = nilOrValue(args[2])
+        api.download(feature: featureArg, locale: localeArg, target: targetArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      downloadChannel.setMessageHandler(nil)
+    }
+    let embedChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.embed\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      embedChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let textArg = args[0] as! String
+        let dimensionsArg: Int64? = nilOrValue(args[1])
+        api.embed(text: textArg, dimensions: dimensionsArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      embedChannel.setMessageHandler(nil)
+    }
+    let countEmbeddingTokensChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.countEmbeddingTokens\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      countEmbeddingTokensChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let textArg = args[0] as! String
+        api.countEmbeddingTokens(text: textArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      countEmbeddingTokensChannel.setMessageHandler(nil)
+    }
+    let decideChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.decide\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      decideChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let kindArg = args[0] as! EdgeGenAIDecisionKind
+        let textArg = args[1] as! String
+        let questionArg = args[2] as! String
+        let labelsArg = args[3] as! [String]
+        api.decide(kind: kindArg, text: textArg, question: questionArg, labels: labelsArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      decideChannel.setMessageHandler(nil)
+    }
+    let transcribeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.transcribe\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      transcribeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let localeArg = args[0] as! String
+        let pcmArg = args[1] as! FlutterStandardTypedData
+        api.transcribe(locale: localeArg, pcm: pcmArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      transcribeChannel.setMessageHandler(nil)
+    }
+    let translateSpeechChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.translateSpeech\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      translateSpeechChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let localeArg = args[0] as! String
+        let targetArg = args[1] as! String
+        let pcmArg = args[2] as! FlutterStandardTypedData
+        api.translateSpeech(locale: localeArg, target: targetArg, pcm: pcmArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      translateSpeechChannel.setMessageHandler(nil)
+    }
+    let speakChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.speak\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      speakChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let localeArg = args[0] as! String
+        let textArg = args[1] as! String
+        let requestIdArg = args[2] as! Int64
+        api.speak(locale: localeArg, text: textArg, requestId: requestIdArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      speakChannel.setMessageHandler(nil)
+    }
+    let stopSpeechChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.stopSpeech\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      stopSpeechChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestIdArg = args[0] as! Int64
+        do {
+          try api.stopSpeech(requestId: requestIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      stopSpeechChannel.setMessageHandler(nil)
+    }
+    let appFunctionsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.appFunctions\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      appFunctionsChannel.setMessageHandler { _, reply in
+        api.appFunctions { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      appFunctionsChannel.setMessageHandler(nil)
+    }
+    let runAgentChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.runAgent\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      runAgentChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionIdArg = args[0] as! String
+        let promptArg = args[1] as! String
+        let instructionsArg = args[2] as! String
+        let functionIdsArg = args[3] as! [String]
+        let maxTurnsArg = args[4] as! Int64
+        let compactAfterTurnsArg: Int64? = nilOrValue(args[5])
+        let snapshotArg: String? = nilOrValue(args[6])
+        api.runAgent(sessionId: sessionIdArg, prompt: promptArg, instructions: instructionsArg, functionIds: functionIdsArg, maxTurns: maxTurnsArg, compactAfterTurns: compactAfterTurnsArg, snapshot: snapshotArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      runAgentChannel.setMessageHandler(nil)
+    }
+    let stopAgentChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.edge_gen_ai.EdgeGenAIAndroidApi.stopAgent\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      stopAgentChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sessionIdArg = args[0] as! String
+        do {
+          try api.stopAgent(sessionId: sessionIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      stopAgentChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol EdgeGenAISpeechEventsProtocol {
+  func wordStarted(requestId requestIdArg: Int64, start startArg: Int64, end endArg: Int64, completion: @escaping (Result<Void, PigeonError>) -> Void)
+}
+class EdgeGenAISpeechEvents: EdgeGenAISpeechEventsProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: MessagesPigeonCodec {
+    return MessagesPigeonCodec.shared
+  }
+  func wordStarted(requestId requestIdArg: Int64, start startArg: Int64, end endArg: Int64, completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.edge_gen_ai.EdgeGenAISpeechEvents.wordStarted\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage([requestIdArg, startArg, endArg] as [Any?]) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+}

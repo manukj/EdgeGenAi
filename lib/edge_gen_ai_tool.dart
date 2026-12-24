@@ -18,8 +18,8 @@ enum EdgeGenAIToolParameterType {
 /// natively on iOS: primitive types, string enums, numeric ranges, arrays
 /// with item schemas and length bounds, and nested objects.
 ///
-/// On Android the same schema is rendered into the tool-calling prompt as
-/// JSON Schema text, which the model is asked to follow.
+/// Android passes this schema to native function calling where supported
+/// and validates arguments against it on every execution path.
 class EdgeGenAIToolSchema {
   EdgeGenAIToolSchema._(this._json);
 
@@ -168,11 +168,9 @@ class EdgeGenAIToolParameter {
 /// knows when and how to call the tool; [onCall] is the Dart implementation
 /// that runs when it does.
 ///
-/// On iOS this uses Foundation Models' native `Tool` support. Android's
-/// ML Kit GenAI Prompt API has no native tool calling, so the plugin
-/// emulates it there by instructing the model to reply with a tool-call
-/// JSON object — treat tool calling on Android as best-effort: the small
-/// on-device model may answer directly instead of calling a tool.
+/// Apple uses Foundation Models' native tools. Android selects native
+/// function calling, structured output or a validated text fallback
+/// based on the device's capabilities.
 /// Android executes at most one tool per request and returns its result
 /// directly, without another model generation.
 class EdgeGenAITool {

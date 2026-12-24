@@ -1,6 +1,7 @@
 import 'edge_gen_ai_availability.dart';
 import 'edge_gen_ai_download_progress.dart';
 import 'edge_gen_ai_platform_interface.dart';
+import 'src/capabilities.dart';
 import 'edge_gen_ai_rewrite_style.dart';
 
 /// The on-device text rewriting feature: rewrites text in a chosen
@@ -26,7 +27,11 @@ class EdgeGenAIRewriter {
   }
 
   /// Rewrites [text] in the given [style] and returns the rewritten text.
-  Future<String> rewrite(String text, {required EdgeGenAIRewriteStyle style}) {
+  Future<String> rewrite(
+    String text, {
+    required EdgeGenAIRewriteStyle style,
+  }) async {
+    await requireAvailable(EdgeGenAIFeature.rewriting);
     return EdgeGenAIPlatform.instance.rewrite(text, style: style);
   }
 }

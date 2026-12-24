@@ -47,6 +47,16 @@ enum EdgeGenAIFeature {
 
   /// The image description feature (`EdgeGenAIImageDescriber`).
   imageDescription,
+  systemInstructions,
+  nativeFunctionCalling,
+  thinkingMode,
+  agent,
+  appFunctions,
+  embeddings,
+  decisions,
+  speechRecognition,
+  textToSpeech,
+  speechTranslation,
 }
 
 /// The style `EdgeGenAIRewriter` rewrites text into.
@@ -111,9 +121,20 @@ class EdgeGenAIToolDefinition {
 
 /// Optional parameters controlling how the model generates its response.
 ///
-/// Only fields supported by both Android and iOS are exposed here.
+/// Check feature availability before enabling optional capabilities.
 class EdgeGenAIGenerationOptions {
-  EdgeGenAIGenerationOptions({this.temperature, this.maxOutputTokens});
+  EdgeGenAIGenerationOptions({
+    this.temperature,
+    this.maxOutputTokens,
+    this.thinkingMode,
+    this.systemInstructions,
+  });
+
+  /// Android only. Enable on devices that report thinkingMode support.
+  final bool? thinkingMode;
+
+  /// Fixed for the lifetime of a conversation.
+  final String? systemInstructions;
 
   /// Controls the randomness of the output. Higher values produce more
   /// creative (less predictable) responses.
@@ -127,6 +148,16 @@ class EdgeGenAIGenerationOptions {
 abstract class EdgeGenAIHostApi {
   @async
   EdgeGenAIAvailability checkAvailability(EdgeGenAIFeature feature);
+
+  @async
+  int getContextSize();
+
+  Uint8List saveConversation(String sessionId);
+
+  void restoreConversation(String sessionId, Uint8List snapshot);
+
+  @async
+  void compactHistory(String sessionId);
 
   /// Stores the request for the next `generateContentChunk` event channel
   /// subscription to use.
@@ -241,4 +272,90 @@ abstract class EdgeGenAIEventApi {
   /// Each event is the full response text generated so far (not just the
   /// newly-added chunk), so UI code can simply display the latest event.
   String generateContentChunk();
+}
+
+enum EdgeGenAIDecisionKind { boolean, choice, score }
+
+class EdgeGenAIDecisionResult {
+  EdgeGenAIDecisionResult({
+    required this.confidence,
+    this.value,
+    this.label,
+    this.score,
+    required this.probabilities,
+  });
+  final double confidence;
+  final bool? value;
+  final String? label;
+  final double? score;
+
+  /// Probabilities in input order, or [false, true] for a boolean.
+  final List<double> probabilities;
+}
+
+class EdgeGenAIWord {
+  EdgeGenAIWord({required this.text, required this.timestampMs});
+  final String text;
+  final int timestampMs;
+}
+
+class EdgeGenAITranscript {
+  EdgeGenAITranscript({required this.text, required this.words});
+  final String text;
+  final List<EdgeGenAIWord> words;
+}
+
+class EdgeGenAIAgentReply {
+  EdgeGenAIAgentReply({required this.text, required this.snapshot});
+  final String text;
+  final String snapshot;
+}
+
+/// Registered on Android only. Dart checks capabilities before dispatch.
+@HostApi()
+abstract class EdgeGenAIAndroidApi {
+  @async
+  EdgeGenAIAvailability speechStatus(
+    EdgeGenAIFeature feature,
+    String locale,
+    String? target,
+  );
+  @async
+  void download(EdgeGenAIFeature feature, String? locale, String? target);
+  @async
+  List<double> embed(String text, int? dimensions);
+  @async
+  int countEmbeddingTokens(String text);
+  @async
+  EdgeGenAIDecisionResult decide(
+    EdgeGenAIDecisionKind kind,
+    String text,
+    String question,
+    List<String> labels,
+  );
+  @async
+  EdgeGenAITranscript transcribe(String locale, Uint8List pcm);
+  @async
+  String translateSpeech(String locale, String target, Uint8List pcm);
+  @async
+  void speak(String locale, String text, int requestId);
+  void stopSpeech(int requestId);
+  @async
+  List<String> appFunctions();
+  @async
+  EdgeGenAIAgentReply runAgent(
+    String sessionId,
+    String prompt,
+    String instructions,
+    List<String> functionIds,
+    int maxTurns,
+    int? compactAfterTurns,
+    String? snapshot,
+  );
+  void stopAgent(String sessionId);
+}
+
+@FlutterApi()
+abstract class EdgeGenAISpeechEvents {
+  void wordStarted(int requestId, int start, int end);
 }

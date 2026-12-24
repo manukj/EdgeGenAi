@@ -1,6 +1,7 @@
 import 'edge_gen_ai_availability.dart';
 import 'edge_gen_ai_download_progress.dart';
 import 'edge_gen_ai_platform_interface.dart';
+import 'src/capabilities.dart';
 
 /// The on-device text summarization feature.
 ///
@@ -26,7 +27,8 @@ class EdgeGenAISummarizer {
   }
 
   /// Summarizes [text] and returns the summary as bullet points.
-  Future<String> summarize(String text) {
+  Future<String> summarize(String text) async {
+    await requireAvailable(EdgeGenAIFeature.summarization);
     return EdgeGenAIPlatform.instance.summarize(text);
   }
 }

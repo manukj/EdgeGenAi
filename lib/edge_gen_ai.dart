@@ -1,3 +1,15 @@
+export 'src/capabilities.dart' show EdgeGenAICapabilities;
+export 'src/messages.g.dart'
+    show EdgeGenAIDecisionResult, EdgeGenAITranscript, EdgeGenAIWord;
+export 'edge_gen_ai_android_features.dart'
+    show
+        EdgeGenAIAgent,
+        EdgeGenAIAppFunctions,
+        EdgeGenAIEmbedder,
+        EdgeGenAIDecision,
+        EdgeGenAISpeechRecognizer,
+        EdgeGenAITextToSpeech,
+        EdgeGenAISpeechTranslator;
 export 'edge_gen_ai_availability.dart'
     show EdgeGenAIAvailability, EdgeGenAIFeature;
 export 'edge_gen_ai_download_progress.dart'

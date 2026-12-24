@@ -30,6 +30,11 @@ class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
   @override
   Stream<EdgeGenAIDownloadProgress> downloadModel(EdgeGenAIFeature feature) {
     switch (feature) {
+      case EdgeGenAIFeature.agent:
+      case EdgeGenAIFeature.appFunctions:
+      case EdgeGenAIFeature.nativeFunctionCalling:
+      case EdgeGenAIFeature.systemInstructions:
+      case EdgeGenAIFeature.thinkingMode:
       case EdgeGenAIFeature.prompt:
         return promptDownloadProgress();
       case EdgeGenAIFeature.summarization:
@@ -40,7 +45,17 @@ class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
         return rewritingDownloadProgress();
       case EdgeGenAIFeature.imageDescription:
         return imageDescriptionDownloadProgress();
+      default:
+        return _downloadAndroid(feature);
     }
+  }
+
+  Stream<EdgeGenAIDownloadProgress> _downloadAndroid(
+    EdgeGenAIFeature feature,
+  ) async* {
+    yield EdgeGenAIDownloadProgress(status: EdgeGenAIDownloadStatus.started);
+    await EdgeGenAIAndroidApi().download(feature, 'en-US', 'es-ES');
+    yield EdgeGenAIDownloadProgress(status: EdgeGenAIDownloadStatus.completed);
   }
 
   @override
@@ -71,6 +86,19 @@ class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
     );
     yield* generateContentChunk();
   }
+
+  @override
+  Future<int> getContextSize() => hostApi.getContextSize();
+
+  @override
+  Future<Uint8List> saveConversation(String id) => hostApi.saveConversation(id);
+
+  @override
+  Future<void> restoreConversation(String id, Uint8List snapshot) =>
+      hostApi.restoreConversation(id, snapshot);
+
+  @override
+  Future<void> compactHistory(String id) => hostApi.compactHistory(id);
 
   @override
   Future<void> resetConversation(String sessionId) {

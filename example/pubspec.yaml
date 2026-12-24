@@ -35,6 +35,7 @@ dependencies:
 
   # Used by the function-calling demo to read the device's battery level.
   battery_plus: ^7.1.1
+  file_selector: ^1.1.0
 
 dev_dependencies:
   integration_test:

@@ -27,12 +27,12 @@ import Foundation
     let parameters: GenerationSchema
 
     private let sessionId: String
-    private let toolExecutorApi: EdgeGenAIToolExecutorApi
+    @MainActor private let toolExecutorApi: EdgeGenAIToolExecutorApi
 
     /// Fails if `parametersSchemaJson` isn't a JSON object or can't be
     /// turned into a `GenerationSchema` (for example, duplicate property
     /// names).
-    init?(
+    @MainActor init?(
       definition: EdgeGenAIToolDefinition,
       sessionId: String,
       toolExecutorApi: EdgeGenAIToolExecutorApi
@@ -105,7 +105,6 @@ import Foundation
 
     func call(arguments: GeneratedContent) async throws -> String {
       let argumentsJson = arguments.jsonString
-
 
       return try await withCheckedThrowingContinuation { continuation in
         DispatchQueue.main.async {
