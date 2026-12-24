@@ -13,13 +13,13 @@ void main() {
 
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  MethodChannelEdgeGenAI platform = MethodChannelEdgeGenAI();
+  MethodChannelEdge platform = MethodChannelEdge();
 
   void mockChannel(String method, Object? response) {
     messenger.setMockMessageHandler(
-      'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.$method',
+      'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.$method',
       (ByteData? message) async {
-        return EdgeGenAIHostApi.pigeonChannelCodec.encodeMessage(<Object?>[
+        return EdgeHostApi.pigeonChannelCodec.encodeMessage(<Object?>[
           response,
         ]);
       },
@@ -28,17 +28,17 @@ void main() {
 
   void unmockChannel(String method) {
     messenger.setMockMessageHandler(
-      'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.$method',
+      'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.$method',
       null,
     );
   }
 
   test('checkAvailability', () async {
-    mockChannel('checkAvailability', EdgeGenAIAvailability.available);
+    mockChannel('checkAvailability', EdgeAvailability.available);
 
     expect(
-      await platform.checkAvailability(EdgeGenAIFeature.prompt),
-      EdgeGenAIAvailability.available,
+      await platform.checkAvailability(EdgeFeature.prompt),
+      EdgeAvailability.available,
     );
 
     unmockChannel('checkAvailability');
@@ -46,10 +46,8 @@ void main() {
 
   test('downloadModel listens to the feature-specific channel', () async {
     const channelName =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.summarizationDownloadProgress';
-    final progress = EdgeGenAIDownloadProgress(
-      status: EdgeGenAIDownloadStatus.completed,
-    );
+        'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.summarizationDownloadProgress';
+    final progress = EdgeDownloadProgress(status: EdgeDownloadStatus.completed);
 
     messenger.setMockMessageHandler(channelName, (ByteData? message) async {
       final call = pigeonMethodCodec.decodeMethodCall(message);
@@ -61,7 +59,7 @@ void main() {
     });
 
     await expectLater(
-      platform.downloadModel(EdgeGenAIFeature.summarization),
+      platform.downloadModel(EdgeFeature.summarization),
       emits(progress),
     );
 
@@ -70,12 +68,12 @@ void main() {
 
   test('generateContent', () async {
     const hostChannel =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.startGenerateContent';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.startGenerateContent';
     const eventChannel =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.generateContentChunk';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.generateContentChunk';
 
     messenger.setMockMessageHandler(hostChannel, (ByteData? message) async {
-      return EdgeGenAIHostApi.pigeonChannelCodec.encodeMessage(<Object?>[null]);
+      return EdgeHostApi.pigeonChannelCodec.encodeMessage(<Object?>[null]);
     });
     messenger.setMockMessageHandler(eventChannel, (ByteData? message) async {
       final call = pigeonMethodCodec.decodeMethodCall(message);
@@ -99,19 +97,17 @@ void main() {
 
   test('a platform tool call runs the registered Dart executor', () async {
     const hostChannel =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIHostApi.startGenerateContent';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeHostApi.startGenerateContent';
     const eventChannel =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIEventApi.generateContentChunk';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeEventApi.generateContentChunk';
     const toolChannel =
-        'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIToolExecutorApi.callTool';
+        'dev.flutter.pigeon.edge_gen_ai.EdgeToolExecutorApi.callTool';
 
     Map<String, Object?>? receivedArguments;
-    final tool = EdgeGenAITool(
+    final tool = EdgeTool(
       name: 'get_weather',
       description: 'Gets the weather.',
-      parameters: [
-        EdgeGenAIToolParameter(name: 'city', description: 'The city.'),
-      ],
+      parameters: [EdgeToolParameter(name: 'city', description: 'The city.')],
       onCall: (arguments) async {
         receivedArguments = arguments;
         return 'sunny';
@@ -121,10 +117,10 @@ void main() {
     List<Object?>? sentToolDefinitions;
     messenger.setMockMessageHandler(hostChannel, (ByteData? message) async {
       final args =
-          EdgeGenAIHostApi.pigeonChannelCodec.decodeMessage(message)
+          EdgeHostApi.pigeonChannelCodec.decodeMessage(message)
               as List<Object?>;
       sentToolDefinitions = args[5] as List<Object?>?;
-      return EdgeGenAIHostApi.pigeonChannelCodec.encodeMessage(<Object?>[null]);
+      return EdgeHostApi.pigeonChannelCodec.encodeMessage(<Object?>[null]);
     });
     messenger.setMockMessageHandler(eventChannel, (ByteData? message) async {
       final call = pigeonMethodCodec.decodeMethodCall(message);
@@ -142,7 +138,7 @@ void main() {
         .drain<void>();
 
     // The tool's schema crossed to the platform side...
-    final definition = sentToolDefinitions!.single as EdgeGenAIToolDefinition;
+    final definition = sentToolDefinitions!.single as EdgeToolDefinition;
     expect(definition.name, 'get_weather');
     expect(jsonDecode(definition.parametersSchemaJson), {
       'type': 'object',
@@ -156,7 +152,7 @@ void main() {
     final replyCompleter = Completer<ByteData?>();
     await messenger.handlePlatformMessage(
       toolChannel,
-      EdgeGenAIToolExecutorApi.pigeonChannelCodec.encodeMessage(<Object?>[
+      EdgeToolExecutorApi.pigeonChannelCodec.encodeMessage(<Object?>[
         'a-session-id',
         'get_weather',
         '{"city": "Oslo"}',
@@ -165,7 +161,7 @@ void main() {
     );
     final reply = await replyCompleter.future;
     final decodedReply =
-        EdgeGenAIToolExecutorApi.pigeonChannelCodec.decodeMessage(reply)
+        EdgeToolExecutorApi.pigeonChannelCodec.decodeMessage(reply)
             as List<Object?>;
 
     expect(decodedReply, ['sunny']);
@@ -195,7 +191,7 @@ void main() {
     mockChannel('rewrite', 'a rewritten text');
 
     expect(
-      await platform.rewrite('a text', style: EdgeGenAIRewriteStyle.friendly),
+      await platform.rewrite('a text', style: EdgeRewriteStyle.friendly),
       'a rewritten text',
     );
 

@@ -3,7 +3,7 @@ package com.manukj.edge_gen_ai
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Validates the schema subset produced by EdgeGenAIToolSchema in Dart. */
+/** Validates the schema subset produced by EdgeToolSchema in Dart. */
 internal object ToolArgumentValidator {
     fun validate(value: Any?, schema: JSONObject, path: String = "arguments") {
         fun demand(condition: Boolean, message: String) {

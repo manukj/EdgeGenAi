@@ -5,18 +5,18 @@ import 'package:flutter/foundation.dart';
 import 'src/capabilities.dart';
 import 'src/messages.g.dart';
 
-final _api = EdgeGenAIAndroidApi();
+final _api = EdgeAndroidApi();
 
 /// Each model is checked independently. Speech availability is locale-specific.
 abstract class _Client {
   const _Client(this._feature, [this._locale, this._target]);
-  final EdgeGenAIFeature _feature;
+  final EdgeFeature _feature;
   final String? _locale;
   final String? _target;
 
-  Future<EdgeGenAIAvailability> checkAvailability() async {
+  Future<EdgeAvailability> checkAvailability() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
-      return EdgeGenAIAvailability.unavailable;
+      return EdgeAvailability.unavailable;
     }
     if (_locale == null) return _feature.checkAvailability();
     return _api.speechStatus(_feature, _locale, _target);
@@ -36,8 +36,8 @@ abstract class _Client {
 }
 
 /// Android text embeddings. Compare vectors from the same model and dimensions.
-class EdgeGenAIEmbedder extends _Client {
-  const EdgeGenAIEmbedder() : super(EdgeGenAIFeature.embeddings);
+class EdgeEmbedder extends _Client {
+  const EdgeEmbedder() : super(EdgeFeature.embeddings);
 
   Future<List<double>> embed(String text, {int? dimensions}) async {
     await _ready();
@@ -68,32 +68,32 @@ class EdgeGenAIEmbedder extends _Client {
 }
 
 /// Android Decisions API. Score levels are supplied from low to high.
-class EdgeGenAIDecision extends _Client {
-  const EdgeGenAIDecision() : super(EdgeGenAIFeature.decisions);
+class EdgeDecision extends _Client {
+  const EdgeDecision() : super(EdgeFeature.decisions);
 
-  Future<EdgeGenAIDecisionResult> ask(String text, String question) =>
-      _decide(EdgeGenAIDecisionKind.boolean, text, question, const []);
+  Future<EdgeDecisionResult> ask(String text, String question) =>
+      _decide(EdgeDecisionKind.boolean, text, question, const []);
 
-  Future<EdgeGenAIDecisionResult> classify(
+  Future<EdgeDecisionResult> classify(
     String text,
     String question,
     List<String> choices,
-  ) => _decide(EdgeGenAIDecisionKind.choice, text, question, choices);
+  ) => _decide(EdgeDecisionKind.choice, text, question, choices);
 
-  Future<EdgeGenAIDecisionResult> score(
+  Future<EdgeDecisionResult> score(
     String text,
     String question,
     List<String> levels,
-  ) => _decide(EdgeGenAIDecisionKind.score, text, question, levels);
+  ) => _decide(EdgeDecisionKind.score, text, question, levels);
 
-  Future<EdgeGenAIDecisionResult> _decide(
-    EdgeGenAIDecisionKind kind,
+  Future<EdgeDecisionResult> _decide(
+    EdgeDecisionKind kind,
     String text,
     String question,
     List<String> labels,
   ) async {
     await _ready();
-    if (kind != EdgeGenAIDecisionKind.boolean &&
+    if (kind != EdgeDecisionKind.boolean &&
         (labels.length < 2 ||
             labels.toSet().length != labels.length ||
             labels.any((label) => label.trim().isEmpty))) {
@@ -104,11 +104,11 @@ class EdgeGenAIDecision extends _Client {
 }
 
 /// Transcribe raw little-endian 16-bit mono PCM at 16 kHz on Android.
-class EdgeGenAISpeechRecognizer extends _Client {
-  const EdgeGenAISpeechRecognizer({String locale = 'en-US'})
-    : super(EdgeGenAIFeature.speechRecognition, locale);
+class EdgeSpeechRecognizer extends _Client {
+  const EdgeSpeechRecognizer({String locale = 'en-US'})
+    : super(EdgeFeature.speechRecognition, locale);
 
-  Future<EdgeGenAITranscript> transcribe(Uint8List pcm) async {
+  Future<EdgeTranscript> transcribe(Uint8List pcm) async {
     await _ready();
     _checkPcm(pcm);
     return _api.transcribe(_locale!, pcm);
@@ -116,11 +116,9 @@ class EdgeGenAISpeechRecognizer extends _Client {
 }
 
 /// Translate raw 16-bit mono PCM at 16 kHz into text on Android.
-class EdgeGenAISpeechTranslator extends _Client {
-  const EdgeGenAISpeechTranslator({
-    required String source,
-    required String target,
-  }) : super(EdgeGenAIFeature.speechTranslation, source, target);
+class EdgeSpeechTranslator extends _Client {
+  const EdgeSpeechTranslator({required String source, required String target})
+    : super(EdgeFeature.speechTranslation, source, target);
 
   Future<String> translate(Uint8List pcm) async {
     await _ready();
@@ -135,7 +133,7 @@ void _checkPcm(Uint8List pcm) {
   }
 }
 
-class _SpeechEvents extends EdgeGenAISpeechEvents {
+class _SpeechEvents extends EdgeSpeechEvents {
   final callbacks = <int, void Function(int, int)>{};
   @override
   void wordStarted(int requestId, int start, int end) =>
@@ -143,9 +141,9 @@ class _SpeechEvents extends EdgeGenAISpeechEvents {
 }
 
 /// Android speech playback with UTF-16 word ranges (end exclusive).
-class EdgeGenAITextToSpeech extends _Client {
-  EdgeGenAITextToSpeech({String locale = 'en-US'})
-    : super(EdgeGenAIFeature.textToSpeech, locale);
+class EdgeTextToSpeech extends _Client {
+  EdgeTextToSpeech({String locale = 'en-US'})
+    : super(EdgeFeature.textToSpeech, locale);
   static final _events = _SpeechEvents();
   static int _next = 0;
   int? _active;
@@ -160,7 +158,7 @@ class EdgeGenAITextToSpeech extends _Client {
     try {
       await _ready();
       if (_active != id) return;
-      EdgeGenAISpeechEvents.setUp(_events);
+      EdgeSpeechEvents.setUp(_events);
       if (onWord != null) _events.callbacks[id] = onWord;
       await _api.speak(_locale!, text, id);
     } finally {
@@ -181,27 +179,27 @@ class EdgeGenAITextToSpeech extends _Client {
 }
 
 /// Android AppFunctions registered by the host app.
-class EdgeGenAIAppFunctions {
-  const EdgeGenAIAppFunctions();
-  Future<EdgeGenAIAvailability> checkAvailability() =>
-      EdgeGenAIFeature.appFunctions.checkAvailability();
+class EdgeAppFunctions {
+  const EdgeAppFunctions();
+  Future<EdgeAvailability> checkAvailability() =>
+      EdgeFeature.appFunctions.checkAvailability();
 
   Future<List<String>> discover() async {
-    await requireAvailable(EdgeGenAIFeature.appFunctions);
+    await requireAvailable(EdgeFeature.appFunctions);
     return _api.appFunctions();
   }
 }
 
 /// Android agent with optional, explicitly allowed in-app functions.
 /// Only allow functions safe to execute automatically.
-class EdgeGenAIAgent extends _Client {
-  EdgeGenAIAgent({
+class EdgeAgent extends _Client {
+  EdgeAgent({
     required this.instructions,
     List<String> appFunctions = const [],
     this.maxTurns = 10,
     this.compactAfterTurns = 8,
   }) : appFunctions = List.unmodifiable(appFunctions),
-       super(EdgeGenAIFeature.agent);
+       super(EdgeFeature.agent);
   final String instructions;
   final List<String> appFunctions;
   final int maxTurns;
@@ -223,7 +221,7 @@ class EdgeGenAIAgent extends _Client {
     try {
       await _ready();
       if (appFunctions.isNotEmpty) {
-        await requireAvailable(EdgeGenAIFeature.appFunctions);
+        await requireAvailable(EdgeFeature.appFunctions);
       }
       if (_stopped) throw StateError('Agent stopped before execution.');
       final reply = await _api.runAgent(

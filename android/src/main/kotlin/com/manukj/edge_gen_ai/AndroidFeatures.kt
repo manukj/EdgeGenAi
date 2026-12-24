@@ -21,9 +21,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 
 internal fun availability(status: Int) = when (status) {
-    FeatureStatus.AVAILABLE -> EdgeGenAIAvailability.AVAILABLE
-    FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> EdgeGenAIAvailability.DOWNLOADABLE
-    else -> EdgeGenAIAvailability.UNAVAILABLE
+    FeatureStatus.AVAILABLE -> EdgeAvailability.AVAILABLE
+    FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> EdgeAvailability.DOWNLOADABLE
+    else -> EdgeAvailability.UNAVAILABLE
 }
 
 internal suspend fun Flow<DownloadStatus>.awaitDownload() {
@@ -34,27 +34,27 @@ internal class AndroidFeatures(
     private val context: Context,
     private val scope: CoroutineScope,
     private val model: GenerativeModel,
-    events: EdgeGenAISpeechEvents,
-) : EdgeGenAIAndroidApi {
+    events: EdgeSpeechEvents,
+) : EdgeAndroidApi {
     private val speech = SpeechFeatures(events)
     private val jobs = mutableMapOf<String, Job>()
 
-    suspend fun status(feature: EdgeGenAIFeature): Int = when (feature) {
-        EdgeGenAIFeature.EMBEDDINGS -> withEmbedding { it?.checkStatus() ?: FeatureStatus.UNAVAILABLE }
-        EdgeGenAIFeature.DECISIONS -> DecisionMaking.getClient().use { it.checkStatus() }
-        EdgeGenAIFeature.SPEECH_RECOGNITION, EdgeGenAIFeature.TEXT_TO_SPEECH,
-        EdgeGenAIFeature.SPEECH_TRANSLATION -> speech.status(feature, "en-US", "es-ES")
+    suspend fun status(feature: EdgeFeature): Int = when (feature) {
+        EdgeFeature.EMBEDDINGS -> withEmbedding { it?.checkStatus() ?: FeatureStatus.UNAVAILABLE }
+        EdgeFeature.DECISIONS -> DecisionMaking.getClient().use { it.checkStatus() }
+        EdgeFeature.SPEECH_RECOGNITION, EdgeFeature.TEXT_TO_SPEECH,
+        EdgeFeature.SPEECH_TRANSLATION -> speech.status(feature, "en-US", "es-ES")
         else -> {
             val status = model.checkStatus()
             if (status != FeatureStatus.AVAILABLE) status
             else {
                 val features = model.getAvailableFeatures()
                 val available = when (feature) {
-                    EdgeGenAIFeature.SYSTEM_INSTRUCTIONS -> Feature.SYSTEM_PROMPT in features
-                    EdgeGenAIFeature.THINKING_MODE -> Feature.THINKING_MODE in features
-                    EdgeGenAIFeature.NATIVE_FUNCTION_CALLING, EdgeGenAIFeature.AGENT ->
+                    EdgeFeature.SYSTEM_INSTRUCTIONS -> Feature.SYSTEM_PROMPT in features
+                    EdgeFeature.THINKING_MODE -> Feature.THINKING_MODE in features
+                    EdgeFeature.NATIVE_FUNCTION_CALLING, EdgeFeature.AGENT ->
                         Feature.FUNCTION_CALLING in features
-                    EdgeGenAIFeature.APP_FUNCTIONS ->
+                    EdgeFeature.APP_FUNCTIONS ->
                         Feature.FUNCTION_CALLING in features && discover().isNotEmpty()
                     else -> false
                 }
@@ -63,12 +63,12 @@ internal class AndroidFeatures(
         }
     }
 
-    override fun download(feature: EdgeGenAIFeature, locale: String?, target: String?,
+    override fun download(feature: EdgeFeature, locale: String?, target: String?,
                           callback: (Result<Unit>) -> Unit) = scope.launchWithResult(callback) {
         when (feature) {
-            EdgeGenAIFeature.EMBEDDINGS -> withEmbedding { requireNotNull(it).download().awaitDownload() }
-            EdgeGenAIFeature.DECISIONS -> DecisionMaking.getClient().use { it.download().awaitDownload() }
-            EdgeGenAIFeature.AGENT -> model.download().awaitDownload()
+            EdgeFeature.EMBEDDINGS -> withEmbedding { requireNotNull(it).download().awaitDownload() }
+            EdgeFeature.DECISIONS -> DecisionMaking.getClient().use { it.download().awaitDownload() }
+            EdgeFeature.AGENT -> model.download().awaitDownload()
             else -> speech.status(feature, requireNotNull(locale), target, download = true)
         }
         Unit
@@ -106,38 +106,38 @@ internal class AndroidFeatures(
             }
         }
 
-    override fun decide(kind: EdgeGenAIDecisionKind, text: String, question: String,
-                        labels: List<String>, callback: (Result<EdgeGenAIDecisionResult>) -> Unit) =
+    override fun decide(kind: EdgeDecisionKind, text: String, question: String,
+                        labels: List<String>, callback: (Result<EdgeDecisionResult>) -> Unit) =
         scope.launchWithResult(callback) {
             DecisionMaking.getClient().use { client ->
                 when (kind) {
-                    EdgeGenAIDecisionKind.BOOLEAN -> {
+                    EdgeDecisionKind.BOOLEAN -> {
                         val r = client.decide(text, BooleanQuestion("boolean", question))
                         val p = r.probabilityTrue.toDouble()
-                        EdgeGenAIDecisionResult(r.confidence.toDouble(), value = r.value,
+                        EdgeDecisionResult(r.confidence.toDouble(), value = r.value,
                             probabilities = listOf(1 - p, p))
                     }
-                    EdgeGenAIDecisionKind.CHOICE -> {
+                    EdgeDecisionKind.CHOICE -> {
                         val options = labels.map { ChoiceQuestion.Option(it) }
                         val r = client.decide(text, ChoiceQuestion("choice", question, options))
-                        EdgeGenAIDecisionResult(r.confidence.toDouble(), label = r.selectedLabel,
+                        EdgeDecisionResult(r.confidence.toDouble(), label = r.selectedLabel,
                             probabilities = labels.map { r.probabilities.getValue(it).toDouble() })
                     }
-                    EdgeGenAIDecisionKind.SCORE -> {
+                    EdgeDecisionKind.SCORE -> {
                         val levels = labels.map { ScoreQuestion.Level(it) }
                         val r = client.decide(text, ScoreQuestion("score", question, levels))
-                        EdgeGenAIDecisionResult(r.confidence.toDouble(), score = r.score.toDouble(),
+                        EdgeDecisionResult(r.confidence.toDouble(), score = r.score.toDouble(),
                             probabilities = r.probabilities.map { it.toDouble() })
                     }
                 }
             }
         }
 
-    override fun speechStatus(feature: EdgeGenAIFeature, locale: String, target: String?,
-                              callback: (Result<EdgeGenAIAvailability>) -> Unit) =
+    override fun speechStatus(feature: EdgeFeature, locale: String, target: String?,
+                              callback: (Result<EdgeAvailability>) -> Unit) =
         scope.launchWithResult(callback) { availability(speech.status(feature, locale, target)) }
 
-    override fun transcribe(locale: String, pcm: ByteArray, callback: (Result<EdgeGenAITranscript>) -> Unit) =
+    override fun transcribe(locale: String, pcm: ByteArray, callback: (Result<EdgeTranscript>) -> Unit) =
         scope.launchWithResult(callback) { speech.transcribe(locale, pcm) }
 
     override fun translateSpeech(locale: String, target: String, pcm: ByteArray,
@@ -163,7 +163,7 @@ internal class AndroidFeatures(
 
     override fun runAgent(sessionId: String, prompt: String, instructions: String,
                           functionIds: List<String>, maxTurns: Long, compactAfterTurns: Long?,
-                          snapshot: String?, callback: (Result<EdgeGenAIAgentReply>) -> Unit) =
+                          snapshot: String?, callback: (Result<EdgeAgentReply>) -> Unit) =
         scope.launchWithResult(callback) {
             check(sessionId !in jobs) { "Agent session is busy." }
             jobs[sessionId] = currentCoroutineContext()[Job]!!
@@ -191,7 +191,7 @@ internal class AndroidFeatures(
                     val input = com.google.mlkit.genai.prompt.Content.builder().text(prompt).build()
                     val result = StringBuilder()
                     session.runAsync(input).textTokens().collect { result.append(it) }
-                    EdgeGenAIAgentReply(result.toString(), checkNotNull(store.value))
+                    EdgeAgentReply(result.toString(), checkNotNull(store.value))
                 }
             } finally {
                 jobs.remove(sessionId)

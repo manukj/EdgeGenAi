@@ -10,7 +10,7 @@ import com.google.mlkit.genai.schema.tools.FunctionType
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal fun EdgeGenAIToolDefinition.declaration() =
+internal fun EdgeToolDefinition.declaration() =
     FunctionDeclaration(name, descriptionText, JSONObject(parametersSchemaJson).schema())
 
 private fun JSONObject.strings(key: String) = optJSONArray(key)?.let { array ->

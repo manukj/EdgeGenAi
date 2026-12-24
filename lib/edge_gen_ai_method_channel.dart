@@ -6,14 +6,14 @@ import 'edge_gen_ai_platform_interface.dart';
 import 'edge_gen_ai_tool.dart';
 import 'src/messages.g.dart';
 
-class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
+class MethodChannelEdge extends EdgePlatform {
   @visibleForTesting
-  final hostApi = EdgeGenAIHostApi();
+  final hostApi = EdgeHostApi();
 
-  /// The tools registered by each `EdgeGenAIPrompt` instance's latest
+  /// The tools registered by each `EdgePrompt` instance's latest
   /// [generateContent] call, so [_ToolExecutor] can find the right Dart
   /// implementation when the platform side reports a tool call.
-  final Map<String, Map<String, EdgeGenAITool>> _toolsBySession = {};
+  final Map<String, Map<String, EdgeTool>> _toolsBySession = {};
 
   /// Whether [_ToolExecutor] has been registered as the handler for
   /// platform-side tool calls. Registration happens lazily, on the first
@@ -23,49 +23,47 @@ class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
   bool _toolExecutorRegistered = false;
 
   @override
-  Future<EdgeGenAIAvailability> checkAvailability(EdgeGenAIFeature feature) {
+  Future<EdgeAvailability> checkAvailability(EdgeFeature feature) {
     return hostApi.checkAvailability(feature);
   }
 
   @override
-  Stream<EdgeGenAIDownloadProgress> downloadModel(EdgeGenAIFeature feature) {
+  Stream<EdgeDownloadProgress> downloadModel(EdgeFeature feature) {
     switch (feature) {
-      case EdgeGenAIFeature.agent:
-      case EdgeGenAIFeature.appFunctions:
-      case EdgeGenAIFeature.nativeFunctionCalling:
-      case EdgeGenAIFeature.systemInstructions:
-      case EdgeGenAIFeature.thinkingMode:
-      case EdgeGenAIFeature.prompt:
+      case EdgeFeature.agent:
+      case EdgeFeature.appFunctions:
+      case EdgeFeature.nativeFunctionCalling:
+      case EdgeFeature.systemInstructions:
+      case EdgeFeature.thinkingMode:
+      case EdgeFeature.prompt:
         return promptDownloadProgress();
-      case EdgeGenAIFeature.summarization:
+      case EdgeFeature.summarization:
         return summarizationDownloadProgress();
-      case EdgeGenAIFeature.proofreading:
+      case EdgeFeature.proofreading:
         return proofreadingDownloadProgress();
-      case EdgeGenAIFeature.rewriting:
+      case EdgeFeature.rewriting:
         return rewritingDownloadProgress();
-      case EdgeGenAIFeature.imageDescription:
+      case EdgeFeature.imageDescription:
         return imageDescriptionDownloadProgress();
       default:
         return _downloadAndroid(feature);
     }
   }
 
-  Stream<EdgeGenAIDownloadProgress> _downloadAndroid(
-    EdgeGenAIFeature feature,
-  ) async* {
-    yield EdgeGenAIDownloadProgress(status: EdgeGenAIDownloadStatus.started);
-    await EdgeGenAIAndroidApi().download(feature, 'en-US', 'es-ES');
-    yield EdgeGenAIDownloadProgress(status: EdgeGenAIDownloadStatus.completed);
+  Stream<EdgeDownloadProgress> _downloadAndroid(EdgeFeature feature) async* {
+    yield EdgeDownloadProgress(status: EdgeDownloadStatus.started);
+    await EdgeAndroidApi().download(feature, 'en-US', 'es-ES');
+    yield EdgeDownloadProgress(status: EdgeDownloadStatus.completed);
   }
 
   @override
   Stream<String> generateContent(
     String sessionId,
     String prompt, {
-    EdgeGenAIGenerationOptions? options,
+    EdgeGenerationOptions? options,
     bool useMemory = false,
     Uint8List? image,
-    List<EdgeGenAITool> tools = const [],
+    List<EdgeTool> tools = const [],
   }) async* {
     if (tools.isEmpty) {
       _toolsBySession.remove(sessionId);
@@ -73,7 +71,7 @@ class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
       _toolsBySession[sessionId] = {for (final tool in tools) tool.name: tool};
       if (!_toolExecutorRegistered) {
         _toolExecutorRegistered = true;
-        EdgeGenAIToolExecutorApi.setUp(_ToolExecutor(_toolsBySession));
+        EdgeToolExecutorApi.setUp(_ToolExecutor(_toolsBySession));
       }
     }
     await hostApi.startGenerateContent(
@@ -121,7 +119,7 @@ class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
   }
 
   @override
-  Future<String> rewrite(String text, {required EdgeGenAIRewriteStyle style}) {
+  Future<String> rewrite(String text, {required EdgeRewriteStyle style}) {
     return hostApi.rewrite(text, style);
   }
 
@@ -130,8 +128,8 @@ class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
     return hostApi.describeImage(imageBytes);
   }
 
-  static EdgeGenAIToolDefinition _toDefinition(EdgeGenAITool tool) {
-    return EdgeGenAIToolDefinition(
+  static EdgeToolDefinition _toDefinition(EdgeTool tool) {
+    return EdgeToolDefinition(
       name: tool.name,
       descriptionText: tool.description,
       parametersSchemaJson: jsonEncode(tool.argumentsJsonSchema()),
@@ -141,10 +139,10 @@ class MethodChannelEdgeGenAI extends EdgeGenAIPlatform {
 
 /// Receives tool calls from the platform side and runs the matching Dart
 /// tool implementation.
-class _ToolExecutor extends EdgeGenAIToolExecutorApi {
+class _ToolExecutor extends EdgeToolExecutorApi {
   _ToolExecutor(this._toolsBySession);
 
-  final Map<String, Map<String, EdgeGenAITool>> _toolsBySession;
+  final Map<String, Map<String, EdgeTool>> _toolsBySession;
 
   @override
   Future<String> callTool(

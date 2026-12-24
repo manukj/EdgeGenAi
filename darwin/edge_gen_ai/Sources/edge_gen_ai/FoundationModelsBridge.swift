@@ -13,7 +13,7 @@ import ImageIO
   @available(iOS 26.0, macOS 26.0, *)
   enum FoundationModelsBridge {
     /// Maps the system model's availability to the plugin's cross-platform enum.
-    static func checkAvailability() -> EdgeGenAIAvailability {
+    static func checkAvailability() -> EdgeAvailability {
       switch SystemLanguageModel.default.availability {
       case .available:
         return .available
@@ -117,9 +117,9 @@ import ImageIO
     /// Builds the native `Tool`s backing the Dart-defined tools, so the
     /// model can call back into the app through `toolExecutorApi`.
     @MainActor static func makeTools(
-      definitions: [EdgeGenAIToolDefinition],
+      definitions: [EdgeToolDefinition],
       sessionId: String,
-      toolExecutorApi: EdgeGenAIToolExecutorApi
+      toolExecutorApi: EdgeToolExecutorApi
     ) -> [any Tool] {
       definitions.compactMap { definition in
         DartBackedTool(
@@ -141,7 +141,7 @@ import ImageIO
       session: LanguageModelSession,
       prompt: String,
       image: Data?,
-      options: EdgeGenAIGenerationOptions?,
+      options: EdgeGenerationOptions?,
       onChunk: (String) -> Void
     ) async throws {
       let generationOptions = GenerationOptions(

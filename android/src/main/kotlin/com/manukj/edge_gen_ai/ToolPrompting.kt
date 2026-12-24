@@ -20,7 +20,7 @@ object ToolPrompting {
      * model should call them. Each tool's arguments are described by the JSON Schema built on the
      * Dart side, embedded as-is.
      */
-    fun buildToolPreamble(tools: List<EdgeGenAIToolDefinition>): String = buildString {
+    fun buildToolPreamble(tools: List<EdgeToolDefinition>): String = buildString {
         appendLine("You can use the following tools:")
         for (tool in tools) {
             appendLine(
@@ -36,7 +36,7 @@ object ToolPrompting {
     }
 
     /** Instructions for models without the native structured-output feature. */
-    fun buildTextFallbackPreamble(tools: List<EdgeGenAIToolDefinition>): String = buildString {
+    fun buildTextFallbackPreamble(tools: List<EdgeToolDefinition>): String = buildString {
         appendLine("You are choosing whether to call one of the app tools or answer the user.")
         appendLine("Available tools:")
         for (tool in tools) {

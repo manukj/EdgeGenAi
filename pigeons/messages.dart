@@ -10,7 +10,7 @@ import 'package:pigeon/pigeon.dart';
   ),
 )
 /// The availability of an on-device generative AI feature.
-enum EdgeGenAIAvailability {
+enum EdgeAvailability {
   /// The feature is available and ready to use.
   available,
 
@@ -32,20 +32,20 @@ enum EdgeGenAIAvailability {
 /// On Android each feature is a distinct ML Kit GenAI client with its own
 /// independent availability/download lifecycle; on iOS they all map to the
 /// single system Foundation Models availability.
-enum EdgeGenAIFeature {
-  /// The general-purpose prompt feature (`EdgeGenAIPrompt`).
+enum EdgeFeature {
+  /// The general-purpose prompt feature (`EdgePrompt`).
   prompt,
 
-  /// The text summarization feature (`EdgeGenAISummarizer`).
+  /// The text summarization feature (`EdgeSummarizer`).
   summarization,
 
-  /// The proofreading feature (`EdgeGenAIProofreader`).
+  /// The proofreading feature (`EdgeProofreader`).
   proofreading,
 
-  /// The text rewriting feature (`EdgeGenAIRewriter`).
+  /// The text rewriting feature (`EdgeRewriter`).
   rewriting,
 
-  /// The image description feature (`EdgeGenAIImageDescriber`).
+  /// The image description feature (`EdgeImageDescriber`).
   imageDescription,
   systemInstructions,
   nativeFunctionCalling,
@@ -59,11 +59,11 @@ enum EdgeGenAIFeature {
   speechTranslation,
 }
 
-/// The style `EdgeGenAIRewriter` rewrites text into.
+/// The style `EdgeRewriter` rewrites text into.
 ///
 /// Matches the output types of Android's ML Kit GenAI Rewriting API; on iOS
 /// each style becomes a task-specific instruction to the system model.
-enum EdgeGenAIRewriteStyle {
+enum EdgeRewriteStyle {
   /// Rephrases the text while keeping its meaning and length.
   rephrase,
 
@@ -85,14 +85,14 @@ enum EdgeGenAIRewriteStyle {
 
 /// The model-facing description of a tool the app exposes to the model.
 ///
-/// The tool's implementation stays in Dart (see `EdgeGenAITool.onCall`);
+/// The tool's implementation stays in Dart (see `EdgeTool.onCall`);
 /// only this schema crosses to the platform side, which calls back into
-/// Dart via `EdgeGenAIToolExecutorApi` when the model invokes the tool.
+/// Dart via `EdgeToolExecutorApi` when the model invokes the tool.
 ///
 /// The description field is named `descriptionText` (not `description`)
 /// because Pigeon reserves `description` for Swift's NSObject property.
-class EdgeGenAIToolDefinition {
-  EdgeGenAIToolDefinition({
+class EdgeToolDefinition {
+  EdgeToolDefinition({
     required this.name,
     required this.descriptionText,
     required this.parametersSchemaJson,
@@ -114,7 +114,7 @@ class EdgeGenAIToolDefinition {
   /// can enforce — is: `type` (string/number/integer/boolean/array/object),
   /// `description`, `enum` (strings), `minimum`/`maximum` (numbers),
   /// `items`/`minItems`/`maxItems` (arrays), and `properties`/`required`
-  /// (objects). The `EdgeGenAIToolSchema` factories in Dart only build
+  /// (objects). The `EdgeToolSchema` factories in Dart only build
   /// this subset.
   final String parametersSchemaJson;
 }
@@ -122,8 +122,8 @@ class EdgeGenAIToolDefinition {
 /// Optional parameters controlling how the model generates its response.
 ///
 /// Check feature availability before enabling optional capabilities.
-class EdgeGenAIGenerationOptions {
-  EdgeGenAIGenerationOptions({
+class EdgeGenerationOptions {
+  EdgeGenerationOptions({
     this.temperature,
     this.maxOutputTokens,
     this.thinkingMode,
@@ -145,9 +145,9 @@ class EdgeGenAIGenerationOptions {
 }
 
 @HostApi()
-abstract class EdgeGenAIHostApi {
+abstract class EdgeHostApi {
   @async
-  EdgeGenAIAvailability checkAvailability(EdgeGenAIFeature feature);
+  EdgeAvailability checkAvailability(EdgeFeature feature);
 
   @async
   int getContextSize();
@@ -162,24 +162,24 @@ abstract class EdgeGenAIHostApi {
   /// Stores the request for the next `generateContentChunk` event channel
   /// subscription to use.
   ///
-  /// [sessionId] identifies the `EdgeGenAIPrompt` instance making the call,
+  /// [sessionId] identifies the `EdgePrompt` instance making the call,
   /// so each instance gets its own isolated conversation when [useMemory]
   /// is true; when false, it's a stateless, one-off call that neither reads
   /// nor updates that instance's remembered conversation. [image] is an
   /// optional encoded image (for example PNG or JPEG bytes) sent to the
   /// model alongside [prompt]. [tools] describes the tools the model may
   /// call during generation; when it does, the platform side invokes the
-  /// matching Dart executor through `EdgeGenAIToolExecutorApi.callTool`.
+  /// matching Dart executor through `EdgeToolExecutorApi.callTool`.
   ///
   /// Event channels can't carry parameters, so callers must invoke this
   /// immediately before listening to the `generateContentChunk` stream.
   void startGenerateContent(
     String sessionId,
     String prompt,
-    EdgeGenAIGenerationOptions? options,
+    EdgeGenerationOptions? options,
     bool useMemory,
     Uint8List? image,
-    List<EdgeGenAIToolDefinition> tools,
+    List<EdgeToolDefinition> tools,
   );
 
   /// Clears the conversation history remembered for [sessionId] so that
@@ -199,7 +199,7 @@ abstract class EdgeGenAIHostApi {
 
   /// Rewrites [text] in the given [style] and returns the rewritten text.
   @async
-  String rewrite(String text, EdgeGenAIRewriteStyle style);
+  String rewrite(String text, EdgeRewriteStyle style);
 
   /// Describes the image encoded in [imageBytes] (for example PNG or JPEG
   /// bytes) and returns the description.
@@ -210,9 +210,9 @@ abstract class EdgeGenAIHostApi {
 /// Calls from the platform side back into Dart, where tool implementations
 /// live.
 @FlutterApi()
-abstract class EdgeGenAIToolExecutorApi {
+abstract class EdgeToolExecutorApi {
   /// Runs the Dart executor of the tool named [toolName] (registered by the
-  /// `EdgeGenAIPrompt` instance identified by [sessionId]) with the
+  /// `EdgePrompt` instance identified by [sessionId]) with the
   /// JSON-encoded [argumentsJson] the model provided, and returns the
   /// tool's result for the model to continue generating with.
   @async
@@ -220,7 +220,7 @@ abstract class EdgeGenAIToolExecutorApi {
 }
 
 /// The status of an on-device model download.
-enum EdgeGenAIDownloadStatus {
+enum EdgeDownloadStatus {
   /// The download has started.
   started,
 
@@ -232,14 +232,14 @@ enum EdgeGenAIDownloadStatus {
 }
 
 /// A single download progress update.
-class EdgeGenAIDownloadProgress {
-  EdgeGenAIDownloadProgress({required this.status, this.bytesDownloaded});
+class EdgeDownloadProgress {
+  EdgeDownloadProgress({required this.status, this.bytesDownloaded});
 
   /// The current status of the download.
-  final EdgeGenAIDownloadStatus status;
+  final EdgeDownloadStatus status;
 
   /// The total number of bytes downloaded so far. Only populated when
-  /// [status] is [EdgeGenAIDownloadStatus.inProgress].
+  /// [status] is [EdgeDownloadStatus.inProgress].
   final int? bytesDownloaded;
 }
 
@@ -250,22 +250,22 @@ class EdgeGenAIDownloadProgress {
 /// enabled system-wide in Settings — so every download stream immediately
 /// emits a single `completed` event.
 @EventChannelApi()
-abstract class EdgeGenAIEventApi {
+abstract class EdgeEventApi {
   /// Triggers the prompt feature's model download (if one is needed) and
   /// streams progress updates until it completes or fails.
-  EdgeGenAIDownloadProgress promptDownloadProgress();
+  EdgeDownloadProgress promptDownloadProgress();
 
   /// Same as [promptDownloadProgress], for the summarization feature.
-  EdgeGenAIDownloadProgress summarizationDownloadProgress();
+  EdgeDownloadProgress summarizationDownloadProgress();
 
   /// Same as [promptDownloadProgress], for the proofreading feature.
-  EdgeGenAIDownloadProgress proofreadingDownloadProgress();
+  EdgeDownloadProgress proofreadingDownloadProgress();
 
   /// Same as [promptDownloadProgress], for the rewriting feature.
-  EdgeGenAIDownloadProgress rewritingDownloadProgress();
+  EdgeDownloadProgress rewritingDownloadProgress();
 
   /// Same as [promptDownloadProgress], for the image description feature.
-  EdgeGenAIDownloadProgress imageDescriptionDownloadProgress();
+  EdgeDownloadProgress imageDescriptionDownloadProgress();
 
   /// Streams the response set up via `startGenerateContent`.
   ///
@@ -274,10 +274,10 @@ abstract class EdgeGenAIEventApi {
   String generateContentChunk();
 }
 
-enum EdgeGenAIDecisionKind { boolean, choice, score }
+enum EdgeDecisionKind { boolean, choice, score }
 
-class EdgeGenAIDecisionResult {
-  EdgeGenAIDecisionResult({
+class EdgeDecisionResult {
+  EdgeDecisionResult({
     required this.confidence,
     this.value,
     this.label,
@@ -293,48 +293,48 @@ class EdgeGenAIDecisionResult {
   final List<double> probabilities;
 }
 
-class EdgeGenAIWord {
-  EdgeGenAIWord({required this.text, required this.timestampMs});
+class EdgeWord {
+  EdgeWord({required this.text, required this.timestampMs});
   final String text;
   final int timestampMs;
 }
 
-class EdgeGenAITranscript {
-  EdgeGenAITranscript({required this.text, required this.words});
+class EdgeTranscript {
+  EdgeTranscript({required this.text, required this.words});
   final String text;
-  final List<EdgeGenAIWord> words;
+  final List<EdgeWord> words;
 }
 
-class EdgeGenAIAgentReply {
-  EdgeGenAIAgentReply({required this.text, required this.snapshot});
+class EdgeAgentReply {
+  EdgeAgentReply({required this.text, required this.snapshot});
   final String text;
   final String snapshot;
 }
 
 /// Registered on Android only. Dart checks capabilities before dispatch.
 @HostApi()
-abstract class EdgeGenAIAndroidApi {
+abstract class EdgeAndroidApi {
   @async
-  EdgeGenAIAvailability speechStatus(
-    EdgeGenAIFeature feature,
+  EdgeAvailability speechStatus(
+    EdgeFeature feature,
     String locale,
     String? target,
   );
   @async
-  void download(EdgeGenAIFeature feature, String? locale, String? target);
+  void download(EdgeFeature feature, String? locale, String? target);
   @async
   List<double> embed(String text, int? dimensions);
   @async
   int countEmbeddingTokens(String text);
   @async
-  EdgeGenAIDecisionResult decide(
-    EdgeGenAIDecisionKind kind,
+  EdgeDecisionResult decide(
+    EdgeDecisionKind kind,
     String text,
     String question,
     List<String> labels,
   );
   @async
-  EdgeGenAITranscript transcribe(String locale, Uint8List pcm);
+  EdgeTranscript transcribe(String locale, Uint8List pcm);
   @async
   String translateSpeech(String locale, String target, Uint8List pcm);
   @async
@@ -343,7 +343,7 @@ abstract class EdgeGenAIAndroidApi {
   @async
   List<String> appFunctions();
   @async
-  EdgeGenAIAgentReply runAgent(
+  EdgeAgentReply runAgent(
     String sessionId,
     String prompt,
     String instructions,
@@ -356,6 +356,6 @@ abstract class EdgeGenAIAndroidApi {
 }
 
 @FlutterApi()
-abstract class EdgeGenAISpeechEvents {
+abstract class EdgeSpeechEvents {
   void wordStarted(int requestId, int start, int end);
 }

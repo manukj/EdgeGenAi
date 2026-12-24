@@ -13,7 +13,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
-internal class SpeechFeatures(private val events: EdgeGenAISpeechEvents) {
+internal class SpeechFeatures(private val events: EdgeSpeechEvents) {
     private val playback = mutableMapOf<Long, SpeechSynthesizer>()
 
     private fun recognizer(locale: String) = SpeechRecognition.getClient(
@@ -38,17 +38,17 @@ internal class SpeechFeatures(private val events: EdgeGenAISpeechEvents) {
             ?: voices.firstOrNull { checkStatus(it).status != FeatureStatus.UNAVAILABLE }
     }
 
-    suspend fun status(feature: EdgeGenAIFeature, locale: String, target: String?,
+    suspend fun status(feature: EdgeFeature, locale: String, target: String?,
                        download: Boolean = false): Int = when (feature) {
-        EdgeGenAIFeature.SPEECH_RECOGNITION -> recognizer(locale).use {
+        EdgeFeature.SPEECH_RECOGNITION -> recognizer(locale).use {
             if (download) it.download().awaitDownload()
             it.checkStatus()
         }
-        EdgeGenAIFeature.SPEECH_TRANSLATION -> translator(locale, requireNotNull(target)).use {
+        EdgeFeature.SPEECH_TRANSLATION -> translator(locale, requireNotNull(target)).use {
             if (download) it.download().awaitDownload()
             it.checkStatus()
         }
-        EdgeGenAIFeature.TEXT_TO_SPEECH -> synthesizer(locale).use {
+        EdgeFeature.TEXT_TO_SPEECH -> synthesizer(locale).use {
             val voice = it.voice(locale) ?: return@use FeatureStatus.UNAVAILABLE
             if (download) it.download(voice).awaitDownload()
             it.checkStatus(voice).status
@@ -56,9 +56,9 @@ internal class SpeechFeatures(private val events: EdgeGenAISpeechEvents) {
         else -> error("Expected a speech feature.")
     }
 
-    suspend fun transcribe(locale: String, pcm: ByteArray): EdgeGenAITranscript = coroutineScope {
+    suspend fun transcribe(locale: String, pcm: ByteArray): EdgeTranscript = coroutineScope {
         val segments = mutableListOf<String>()
-        val words = mutableListOf<EdgeGenAIWord>()
+        val words = mutableListOf<EdgeWord>()
         recognizer(locale).use { client ->
             // ML Kit requires a streaming source for word timings, even for recorded PCM.
             val (read, write) = ParcelFileDescriptor.createPipe()
@@ -75,7 +75,7 @@ internal class SpeechFeatures(private val events: EdgeGenAISpeechEvents) {
                         when (event) {
                             is SpeechRecognizerResponse.FinalTextResponse -> {
                                 segments.add(event.text)
-                                event.wordTimings.forEach { words.add(EdgeGenAIWord(it.text, it.timestampMs)) }
+                                event.wordTimings.forEach { words.add(EdgeWord(it.text, it.timestampMs)) }
                             }
                             is SpeechRecognizerResponse.ErrorResponse -> throw event.e
                             else -> Unit
@@ -88,7 +88,7 @@ internal class SpeechFeatures(private val events: EdgeGenAISpeechEvents) {
                 write.close()
             }
         }
-        EdgeGenAITranscript(segments.joinToString(" "), words)
+        EdgeTranscript(segments.joinToString(" "), words)
     }
 
     suspend fun translate(locale: String, target: String, pcm: ByteArray): String =

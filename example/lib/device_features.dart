@@ -4,18 +4,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 const deviceDemos = {
-  EdgeGenAIFeature.agent: (title: 'Agent', icon: Icons.smart_toy_outlined),
-  EdgeGenAIFeature.embeddings: (title: 'Embeddings', icon: Icons.search),
-  EdgeGenAIFeature.decisions: (title: 'Decisions', icon: Icons.rule),
-  EdgeGenAIFeature.speechRecognition: (
+  EdgeFeature.agent: (title: 'Agent', icon: Icons.smart_toy_outlined),
+  EdgeFeature.embeddings: (title: 'Embeddings', icon: Icons.search),
+  EdgeFeature.decisions: (title: 'Decisions', icon: Icons.rule),
+  EdgeFeature.speechRecognition: (
     title: 'Transcribe',
     icon: Icons.subtitles_outlined,
   ),
-  EdgeGenAIFeature.textToSpeech: (
+  EdgeFeature.textToSpeech: (
     title: 'Read aloud',
     icon: Icons.volume_up_outlined,
   ),
-  EdgeGenAIFeature.speechTranslation: (
+  EdgeFeature.speechTranslation: (
     title: 'Translate speech',
     icon: Icons.translate,
   ),
@@ -28,8 +28,8 @@ class ModelSetup extends StatefulWidget {
     required this.status,
     required this.onRefresh,
   });
-  final EdgeGenAIFeature feature;
-  final EdgeGenAIAvailability status;
+  final EdgeFeature feature;
+  final EdgeAvailability status;
   final Future<void> Function() onRefresh;
   @override
   State<ModelSetup> createState() => _ModelSetupState();
@@ -48,7 +48,7 @@ class _ModelSetupState extends State<ModelSetup> {
     try {
       await for (final event in widget.feature.downloadModel()) {
         if (!mounted) return;
-        if (event.status == EdgeGenAIDownloadStatus.completed) break;
+        if (event.status == EdgeDownloadStatus.completed) break;
         if (event.bytesDownloaded != null) {
           setState(() => bytes = event.bytesDownloaded);
         }
@@ -64,7 +64,7 @@ class _ModelSetupState extends State<ModelSetup> {
   @override
   Widget build(BuildContext context) {
     final canDownload =
-        widget.status == EdgeGenAIAvailability.downloadable &&
+        widget.status == EdgeAvailability.downloadable &&
         defaultTargetPlatform == TargetPlatform.android;
     return Center(
       child: Column(
@@ -94,7 +94,7 @@ class DeviceDemo extends StatefulWidget {
     required this.feature,
     required this.canUseFunctions,
   });
-  final EdgeGenAIFeature feature;
+  final EdgeFeature feature;
   final bool canUseFunctions;
   @override
   State<DeviceDemo> createState() => _DeviceDemoState();
@@ -106,10 +106,10 @@ class _DeviceDemoState extends State<DeviceDemo>
     text: 'My train has been delayed. Can we meet tomorrow?',
   );
   final compare = TextEditingController(text: 'Please reschedule our meeting.');
-  final speaker = EdgeGenAITextToSpeech();
+  final speaker = EdgeTextToSpeech();
   final selected = <String>{};
   List<String> functions = [];
-  EdgeGenAIAgent? agent;
+  EdgeAgent? agent;
   String? snapshot;
   String result = '';
   bool busy = false;
@@ -148,13 +148,13 @@ class _DeviceDemoState extends State<DeviceDemo>
   }
 
   Future<String> embed() async {
-    const model = EdgeGenAIEmbedder();
+    const model = EdgeEmbedder();
     final text = input.text;
     final other = compare.text;
     final a = await model.embed(text);
     final b = await model.embed(other);
     final tokens = await model.countTokens(text);
-    final score = EdgeGenAIEmbedder.similarity(a, b);
+    final score = EdgeEmbedder.similarity(a, b);
     return 'Similarity ${score.toStringAsFixed(3)}\n'
         '$tokens tokens · ${a.length} dimensions\n${a.take(6).join(', ')}…';
   }
@@ -167,12 +167,12 @@ class _DeviceDemoState extends State<DeviceDemo>
     }
     final data = await file.readAsBytes();
     if (translate) {
-      return const EdgeGenAISpeechTranslator(
+      return const EdgeSpeechTranslator(
         source: 'en-US',
         target: 'es-ES',
       ).translate(data);
     }
-    final transcript = await const EdgeGenAISpeechRecognizer().transcribe(data);
+    final transcript = await const EdgeSpeechRecognizer().transcribe(data);
     return [
       transcript.text,
       for (final word in transcript.words)
@@ -193,7 +193,7 @@ class _DeviceDemoState extends State<DeviceDemo>
   }
 
   Future<String> decide(String type) async {
-    const model = EdgeGenAIDecision();
+    const model = EdgeDecision();
     final decision = await switch (type) {
       'Urgent?' => model.ask(input.text, 'Does this need immediate attention?'),
       'Classify' => model.classify(input.text, 'What is the main topic?', [
@@ -212,7 +212,7 @@ class _DeviceDemoState extends State<DeviceDemo>
         'Probabilities ${decision.probabilities.map((p) => p.toStringAsFixed(2)).join(', ')}';
   }
 
-  EdgeGenAIAgent get currentAgent => agent ??= EdgeGenAIAgent(
+  EdgeAgent get currentAgent => agent ??= EdgeAgent(
     instructions: 'Help the user plan their day. Use only approved tools.',
     appFunctions: selected.toList(),
   );
@@ -226,8 +226,8 @@ class _DeviceDemoState extends State<DeviceDemo>
   Widget build(BuildContext context) {
     super.build(context);
     final feature = widget.feature;
-    final translate = feature == EdgeGenAIFeature.speechTranslation;
-    final useFile = translate || feature == EdgeGenAIFeature.speechRecognition;
+    final translate = feature == EdgeFeature.speechTranslation;
+    final useFile = translate || feature == EdgeFeature.speechRecognition;
     final text = input.text;
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -248,7 +248,7 @@ class _DeviceDemoState extends State<DeviceDemo>
             maxLines: 3,
             decoration: const InputDecoration(labelText: 'Text'),
           ),
-        if (feature == EdgeGenAIFeature.embeddings) ...[
+        if (feature == EdgeFeature.embeddings) ...[
           const SizedBox(height: 12),
           TextField(
             controller: compare,
@@ -256,10 +256,10 @@ class _DeviceDemoState extends State<DeviceDemo>
             decoration: const InputDecoration(labelText: 'Compare with'),
           ),
         ],
-        if (feature == EdgeGenAIFeature.agent && widget.canUseFunctions) ...[
+        if (feature == EdgeFeature.agent && widget.canUseFunctions) ...[
           const SizedBox(height: 12),
           button('List AppFunctions', () async {
-            functions = await const EdgeGenAIAppFunctions().discover();
+            functions = await const EdgeAppFunctions().discover();
             return 'Select only functions you allow the agent to run automatically.';
           }),
           for (final name in functions)
@@ -285,12 +285,11 @@ class _DeviceDemoState extends State<DeviceDemo>
           runSpacing: 8,
           children: [
             if (useFile) button('Choose audio', () => audio(translate)),
-            if (feature == EdgeGenAIFeature.embeddings)
-              button('Compare', embed),
-            if (feature == EdgeGenAIFeature.decisions)
+            if (feature == EdgeFeature.embeddings) button('Compare', embed),
+            if (feature == EdgeFeature.decisions)
               for (final type in ['Urgent?', 'Classify', 'Score'])
                 button(type, () => decide(type)),
-            if (feature == EdgeGenAIFeature.textToSpeech) ...[
+            if (feature == EdgeFeature.textToSpeech) ...[
               button('Read aloud', speak),
               if (busy)
                 OutlinedButton(
@@ -298,7 +297,7 @@ class _DeviceDemoState extends State<DeviceDemo>
                   child: const Text('Stop'),
                 ),
             ],
-            if (feature == EdgeGenAIFeature.agent) ...[
+            if (feature == EdgeFeature.agent) ...[
               button('Run agent', () => currentAgent.run(input.text)),
               if (busy)
                 OutlinedButton(

@@ -12,8 +12,8 @@ import 'src/capabilities.dart';
 ///
 /// Backed by ML Kit GenAI's Prompt API (Gemini Nano) on Android and by
 /// Apple's Foundation Models on iOS.
-class EdgeGenAIPrompt {
-  /// Creates an [EdgeGenAIPrompt] instance.
+class EdgePrompt {
+  /// Creates an [EdgePrompt] instance.
   ///
   /// Pass [useMemory] as true to have [generateContent] remember (and
   /// build on) prior turns; use [resetConversation] to start over. By
@@ -23,7 +23,7 @@ class EdgeGenAIPrompt {
   /// Pass [tools] to let the model call back into the app while
   /// generating. Tools are fixed per instance (not per call) because iOS
   /// binds them to the native session that carries the conversation.
-  EdgeGenAIPrompt({
+  EdgePrompt({
     this.useMemory = false,
     this.tools = const [],
     this.systemInstructions,
@@ -43,17 +43,15 @@ class EdgeGenAIPrompt {
   final String? systemInstructions;
 
   /// The tools (functions) the model may call while generating. See
-  /// [EdgeGenAITool] for how tool calling differs per platform.
-  final List<EdgeGenAITool> tools;
+  /// [EdgeTool] for how tool calling differs per platform.
+  final List<EdgeTool> tools;
 
   /// Checks whether the on-device prompt feature is available.
   ///
   /// This does not download or enable the model — it only reports the
   /// current state so the app can decide what UI to show.
-  Future<EdgeGenAIAvailability> checkAvailability() {
-    return EdgeGenAIPlatform.instance.checkAvailability(
-      EdgeGenAIFeature.prompt,
-    );
+  Future<EdgeAvailability> checkAvailability() {
+    return EdgeFeature.prompt.checkAvailability();
   }
 
   /// Triggers the on-device model download (if one is needed) and streams
@@ -61,8 +59,8 @@ class EdgeGenAIPrompt {
   ///
   /// On iOS, Apple Intelligence must be enabled by the person in Settings —
   /// there's nothing for the app to trigger, so this immediately completes.
-  Stream<EdgeGenAIDownloadProgress> downloadModel() {
-    return EdgeGenAIPlatform.instance.downloadModel(EdgeGenAIFeature.prompt);
+  Stream<EdgeDownloadProgress> downloadModel() {
+    return EdgeFeature.prompt.downloadModel();
   }
 
   /// Sends [prompt] to the on-device model and streams its generated text.
@@ -75,11 +73,11 @@ class EdgeGenAIPrompt {
   /// newly-added chunk, so UI code can simply display the latest event.
   Stream<String> generateContent(
     String prompt, {
-    EdgeGenAIGenerationOptions? options,
+    EdgeGenerationOptions? options,
     Uint8List? image,
   }) async* {
     if (options?.thinkingMode == true) {
-      await requireAvailable(EdgeGenAIFeature.thinkingMode);
+      await requireAvailable(EdgeFeature.thinkingMode);
     }
     final instructions = systemInstructions ?? options?.systemInstructions;
     if (useMemory &&
@@ -90,8 +88,8 @@ class EdgeGenAIPrompt {
       );
     }
     if (instructions != null) {
-      await requireAvailable(EdgeGenAIFeature.systemInstructions);
-      options = EdgeGenAIGenerationOptions(
+      await requireAvailable(EdgeFeature.systemInstructions);
+      options = EdgeGenerationOptions(
         temperature: options?.temperature,
         maxOutputTokens: options?.maxOutputTokens,
         thinkingMode: options?.thinkingMode,
@@ -99,9 +97,9 @@ class EdgeGenAIPrompt {
       );
     }
     if (instructions == null && options?.thinkingMode != true) {
-      await requireAvailable(EdgeGenAIFeature.prompt);
+      await requireAvailable(EdgeFeature.prompt);
     }
-    yield* EdgeGenAIPlatform.instance.generateContent(
+    yield* EdgePlatform.instance.generateContent(
       _sessionId,
       prompt,
       options: options,
@@ -113,8 +111,8 @@ class EdgeGenAIPrompt {
 
   /// Total model context in tokens, shared by input and output.
   Future<int> getContextSize() async {
-    await requireAvailable(EdgeGenAIFeature.prompt);
-    return EdgeGenAIPlatform.instance.getContextSize();
+    await requireAvailable(EdgeFeature.prompt);
+    return EdgePlatform.instance.getContextSize();
   }
 
   void _requireMemory() {
@@ -124,21 +122,21 @@ class EdgeGenAIPrompt {
   /// Export an opaque, platform-specific snapshot. Store it privately.
   Future<Uint8List> saveConversation() async {
     _requireMemory();
-    return EdgeGenAIPlatform.instance.saveConversation(_sessionId);
+    return EdgePlatform.instance.saveConversation(_sessionId);
   }
 
   /// Restore a trusted snapshot with the same tools and system instructions.
   Future<void> restoreConversation(Uint8List snapshot) async {
     _requireMemory();
     if (snapshot.isEmpty) throw ArgumentError('Empty conversation snapshot.');
-    await EdgeGenAIPlatform.instance.restoreConversation(_sessionId, snapshot);
+    await EdgePlatform.instance.restoreConversation(_sessionId, snapshot);
   }
 
   /// Reduce older messages while retaining recent conversation context.
   Future<void> compactHistory() async {
     _requireMemory();
-    await requireAvailable(EdgeGenAIFeature.prompt);
-    await EdgeGenAIPlatform.instance.compactHistory(_sessionId);
+    await requireAvailable(EdgeFeature.prompt);
+    await EdgePlatform.instance.compactHistory(_sessionId);
   }
 
   /// Clears this instance's remembered conversation history so the next
@@ -146,11 +144,11 @@ class EdgeGenAIPrompt {
   ///
   /// On platforms without conversation memory, this is a no-op.
   Future<void> resetConversation() {
-    return EdgeGenAIPlatform.instance.resetConversation(_sessionId);
+    return EdgePlatform.instance.resetConversation(_sessionId);
   }
 
   /// Stops the active response without clearing this instance's memory.
   Future<void> stop() {
-    return EdgeGenAIPlatform.instance.stopGeneration(_sessionId);
+    return EdgePlatform.instance.stopGeneration(_sessionId);
   }
 }

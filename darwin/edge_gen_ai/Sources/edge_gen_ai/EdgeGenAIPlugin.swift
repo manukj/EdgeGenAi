@@ -14,10 +14,10 @@ import ImageIO
 struct PendingGenerateContentRequest {
   let sessionId: String
   let prompt: String
-  let options: EdgeGenAIGenerationOptions?
+  let options: EdgeGenerationOptions?
   let useMemory: Bool
   let image: Data?
-  let tools: [EdgeGenAIToolDefinition]
+  let tools: [EdgeToolDefinition]
 }
 
 extension PigeonError {
@@ -49,11 +49,11 @@ extension PigeonError {
   }
 }
 
-public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeGenAIHostApi {
+public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeHostApi {
   private var pendingRequest: PendingGenerateContentRequest?
   private var cancelGeneration: (() -> Void)?
 
-  /// In-progress conversations keyed by the Dart-side `EdgeGenAIPrompt`
+  /// In-progress conversations keyed by the Dart-side `EdgePrompt`
   /// instance's session id, reused across `generateContent` calls that opt
   /// into memory, so the model remembers prior turns per instance. Holds
   /// `LanguageModelSession`s (iOS 26+); type-erased so this property can
@@ -67,8 +67,8 @@ public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeGenAIHostApi {
     #else
       let messenger = registrar.messenger()
     #endif
-    EdgeGenAIHostApiSetup.setUp(binaryMessenger: messenger, api: instance)
-    let toolExecutorApi = EdgeGenAIToolExecutorApi(binaryMessenger: messenger)
+    EdgeHostApiSetup.setUp(binaryMessenger: messenger, api: instance)
+    let toolExecutorApi = EdgeToolExecutorApi(binaryMessenger: messenger)
 
     // NOT NEEDED: downloads are only relevant on Android — Apple Intelligence is enabled
     // system-wide in Settings — but we still register every download stream so that the
@@ -138,7 +138,7 @@ public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeGenAIHostApi {
   }
 
   func checkAvailability(
-    feature: EdgeGenAIFeature, completion: @escaping (Result<EdgeGenAIAvailability, Error>) -> Void
+    feature: EdgeFeature, completion: @escaping (Result<EdgeAvailability, Error>) -> Void
   ) {
     #if canImport(FoundationModels)
       if #available(iOS 26.0, macOS 26.0, *) {
@@ -225,8 +225,8 @@ public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeGenAIHostApi {
   }
 
   func startGenerateContent(
-    sessionId: String, prompt: String, options: EdgeGenAIGenerationOptions?, useMemory: Bool,
-    image: FlutterStandardTypedData?, tools: [EdgeGenAIToolDefinition]
+    sessionId: String, prompt: String, options: EdgeGenerationOptions?, useMemory: Bool,
+    image: FlutterStandardTypedData?, tools: [EdgeToolDefinition]
   ) throws {
     pendingRequest = PendingGenerateContentRequest(
       sessionId: sessionId, prompt: prompt, options: options, useMemory: useMemory,
@@ -257,7 +257,7 @@ public class EdgeGenAIPlugin: NSObject, FlutterPlugin, EdgeGenAIHostApi {
   }
 
   func rewrite(
-    text: String, style: EdgeGenAIRewriteStyle,
+    text: String, style: EdgeRewriteStyle,
     completion: @escaping (Result<String, Error>) -> Void
   ) {
     let styleInstruction: String

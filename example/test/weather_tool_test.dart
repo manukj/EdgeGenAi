@@ -16,7 +16,7 @@ void main() {
     const codec = StandardMessageCodec();
     final response = Completer<ByteData?>();
     await messenger.handlePlatformMessage(
-      'dev.flutter.pigeon.edge_gen_ai.EdgeGenAIToolExecutorApi.callTool.demoWeather',
+      'dev.flutter.pigeon.edge_gen_ai.EdgeToolExecutorApi.callTool.demoWeather',
       codec.encodeMessage(['demoWeather', name, args]),
       response.complete,
     );

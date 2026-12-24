@@ -1,5 +1,5 @@
 /// The type of a single tool parameter value.
-enum EdgeGenAIToolParameterType {
+enum EdgeToolParameterType {
   /// A text value.
   string,
 
@@ -20,15 +20,15 @@ enum EdgeGenAIToolParameterType {
 ///
 /// Android passes this schema to native function calling where supported
 /// and validates arguments against it on every execution path.
-class EdgeGenAIToolSchema {
-  EdgeGenAIToolSchema._(this._json);
+class EdgeToolSchema {
+  EdgeToolSchema._(this._json);
 
   /// A text value, optionally restricted to [enumValues].
-  factory EdgeGenAIToolSchema.string({
+  factory EdgeToolSchema.string({
     String? description,
     List<String>? enumValues,
   }) {
-    return EdgeGenAIToolSchema._({
+    return EdgeToolSchema._({
       'type': 'string',
       'description': ?description,
       if (enumValues != null && enumValues.isNotEmpty) 'enum': enumValues,
@@ -36,12 +36,12 @@ class EdgeGenAIToolSchema {
   }
 
   /// A floating-point number, optionally bounded to [minimum]/[maximum].
-  factory EdgeGenAIToolSchema.number({
+  factory EdgeToolSchema.number({
     String? description,
     double? minimum,
     double? maximum,
   }) {
-    return EdgeGenAIToolSchema._({
+    return EdgeToolSchema._({
       'type': 'number',
       'description': ?description,
       'minimum': ?minimum,
@@ -50,12 +50,12 @@ class EdgeGenAIToolSchema {
   }
 
   /// A whole number, optionally bounded to [minimum]/[maximum].
-  factory EdgeGenAIToolSchema.integer({
+  factory EdgeToolSchema.integer({
     String? description,
     int? minimum,
     int? maximum,
   }) {
-    return EdgeGenAIToolSchema._({
+    return EdgeToolSchema._({
       'type': 'integer',
       'description': ?description,
       'minimum': ?minimum,
@@ -64,22 +64,19 @@ class EdgeGenAIToolSchema {
   }
 
   /// A true/false value.
-  factory EdgeGenAIToolSchema.boolean({String? description}) {
-    return EdgeGenAIToolSchema._({
-      'type': 'boolean',
-      'description': ?description,
-    });
+  factory EdgeToolSchema.boolean({String? description}) {
+    return EdgeToolSchema._({'type': 'boolean', 'description': ?description});
   }
 
   /// A list whose elements each match [items], optionally with
   /// [minItems]/[maxItems] length bounds.
-  factory EdgeGenAIToolSchema.array({
-    required EdgeGenAIToolSchema items,
+  factory EdgeToolSchema.array({
+    required EdgeToolSchema items,
     String? description,
     int? minItems,
     int? maxItems,
   }) {
-    return EdgeGenAIToolSchema._({
+    return EdgeToolSchema._({
       'type': 'array',
       'description': ?description,
       'items': items._json,
@@ -92,12 +89,12 @@ class EdgeGenAIToolSchema {
   ///
   /// Every property is required unless its name is listed in
   /// [optionalProperties].
-  factory EdgeGenAIToolSchema.object({
-    required Map<String, EdgeGenAIToolSchema> properties,
+  factory EdgeToolSchema.object({
+    required Map<String, EdgeToolSchema> properties,
     String? description,
     List<String> optionalProperties = const [],
   }) {
-    return EdgeGenAIToolSchema._({
+    return EdgeToolSchema._({
       'type': 'object',
       'description': ?description,
       'properties': {
@@ -110,20 +107,20 @@ class EdgeGenAIToolSchema {
     });
   }
 
-  /// The schema of a primitive [EdgeGenAIToolParameterType].
-  factory EdgeGenAIToolSchema.ofType(
-    EdgeGenAIToolParameterType type, {
+  /// The schema of a primitive [EdgeToolParameterType].
+  factory EdgeToolSchema.ofType(
+    EdgeToolParameterType type, {
     String? description,
   }) {
     switch (type) {
-      case EdgeGenAIToolParameterType.string:
-        return EdgeGenAIToolSchema.string(description: description);
-      case EdgeGenAIToolParameterType.number:
-        return EdgeGenAIToolSchema.number(description: description);
-      case EdgeGenAIToolParameterType.integer:
-        return EdgeGenAIToolSchema.integer(description: description);
-      case EdgeGenAIToolParameterType.boolean:
-        return EdgeGenAIToolSchema.boolean(description: description);
+      case EdgeToolParameterType.string:
+        return EdgeToolSchema.string(description: description);
+      case EdgeToolParameterType.number:
+        return EdgeToolSchema.number(description: description);
+      case EdgeToolParameterType.integer:
+        return EdgeToolSchema.integer(description: description);
+      case EdgeToolParameterType.boolean:
+        return EdgeToolSchema.boolean(description: description);
     }
   }
 
@@ -133,15 +130,15 @@ class EdgeGenAIToolSchema {
   Map<String, Object?> toJsonSchema() => _json;
 }
 
-/// A single named parameter of an [EdgeGenAITool].
-class EdgeGenAIToolParameter {
-  EdgeGenAIToolParameter({
+/// A single named parameter of an [EdgeTool].
+class EdgeToolParameter {
+  EdgeToolParameter({
     required this.name,
     required this.description,
-    this.type = EdgeGenAIToolParameterType.string,
-    EdgeGenAIToolSchema? schema,
+    this.type = EdgeToolParameterType.string,
+    EdgeToolSchema? schema,
     this.isRequired = true,
-  }) : schema = schema ?? EdgeGenAIToolSchema.ofType(type);
+  }) : schema = schema ?? EdgeToolSchema.ofType(type);
 
   /// The parameter's name, as it appears in the arguments map.
   final String name;
@@ -152,17 +149,17 @@ class EdgeGenAIToolParameter {
   /// The parameter's primitive value type. Ignored when [schema] is
   /// provided, which supersedes it with a full value schema (enums,
   /// ranges, arrays, nested objects).
-  final EdgeGenAIToolParameterType type;
+  final EdgeToolParameterType type;
 
   /// The parameter's value schema.
-  final EdgeGenAIToolSchema schema;
+  final EdgeToolSchema schema;
 
   /// Whether the model must always provide this parameter.
   final bool isRequired;
 }
 
 /// A tool (function) the on-device model may call while generating a
-/// response to an `EdgeGenAIPrompt.generateContent` call.
+/// response to an `EdgePrompt.generateContent` call.
 ///
 /// The [name], [description], and [parameters] are shown to the model so it
 /// knows when and how to call the tool; [onCall] is the Dart implementation
@@ -173,22 +170,22 @@ class EdgeGenAIToolParameter {
 /// based on the device's capabilities.
 /// Android executes at most one tool per request and returns its result
 /// directly, without another model generation.
-class EdgeGenAITool {
-  EdgeGenAITool({
+class EdgeTool {
+  EdgeTool({
     required this.name,
     required this.description,
     this.parameters = const [],
     required this.onCall,
   });
 
-  /// The tool's unique name (unique within one `EdgeGenAIPrompt` instance).
+  /// The tool's unique name (unique within one `EdgePrompt` instance).
   final String name;
 
   /// What the tool does, so the model knows when to call it.
   final String description;
 
   /// The parameters the model should pass when calling the tool.
-  final List<EdgeGenAIToolParameter> parameters;
+  final List<EdgeToolParameter> parameters;
 
   /// Runs the tool with the [arguments] the model provided (decoded from
   /// JSON). Android returns the result text directly; iOS passes it back
@@ -197,7 +194,7 @@ class EdgeGenAITool {
 
   /// This tool's arguments as one JSON Schema object: each parameter is a
   /// property (its `description` merged into its value schema), and every
-  /// [EdgeGenAIToolParameter.isRequired] parameter is listed in `required`.
+  /// [EdgeToolParameter.isRequired] parameter is listed in `required`.
   Map<String, Object?> argumentsJsonSchema() {
     return {
       'type': 'object',

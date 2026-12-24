@@ -9,12 +9,10 @@ import 'src/capabilities.dart';
 ///
 /// Backed by ML Kit GenAI's Image Description API on Android and by a
 /// task-specific Foundation Models prompt on iOS (which requires iOS 27+).
-class EdgeGenAIImageDescriber {
+class EdgeImageDescriber {
   /// Checks whether the on-device image description feature is available.
-  Future<EdgeGenAIAvailability> checkAvailability() {
-    return EdgeGenAIPlatform.instance.checkAvailability(
-      EdgeGenAIFeature.imageDescription,
-    );
+  Future<EdgeAvailability> checkAvailability() {
+    return EdgeFeature.imageDescription.checkAvailability();
   }
 
   /// Triggers the image description model download (if one is needed) and
@@ -22,16 +20,14 @@ class EdgeGenAIImageDescriber {
   ///
   /// On iOS, Apple Intelligence must be enabled by the person in Settings —
   /// there's nothing for the app to trigger, so this immediately completes.
-  Stream<EdgeGenAIDownloadProgress> downloadModel() {
-    return EdgeGenAIPlatform.instance.downloadModel(
-      EdgeGenAIFeature.imageDescription,
-    );
+  Stream<EdgeDownloadProgress> downloadModel() {
+    return EdgeFeature.imageDescription.downloadModel();
   }
 
   /// Describes the image encoded in [imageBytes] (for example PNG or JPEG
   /// bytes) and returns the description.
   Future<String> describeImage(Uint8List imageBytes) async {
-    await requireAvailable(EdgeGenAIFeature.imageDescription);
-    return EdgeGenAIPlatform.instance.describeImage(imageBytes);
+    await requireAvailable(EdgeFeature.imageDescription);
+    return EdgePlatform.instance.describeImage(imageBytes);
   }
 }

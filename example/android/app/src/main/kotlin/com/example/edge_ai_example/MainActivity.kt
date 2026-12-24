@@ -1,6 +1,6 @@
 package com.example.edge_ai_example
 
-import com.manukj.edge_gen_ai.EdgeGenAIToolExecutorApi
+import com.manukj.edge_gen_ai.EdgeToolExecutorApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
@@ -31,7 +31,7 @@ internal object WeatherBridge {
     suspend fun lookup(city: String): String = withContext(Dispatchers.Main.immediate) {
         require(city.isNotBlank()) { "City is required." }
         val active = checkNotNull(messenger) { "Open the Flutter example to use weather." }
-        val executor = EdgeGenAIToolExecutorApi(active, "demoWeather")
+        val executor = EdgeToolExecutorApi(active, "demoWeather")
         val args = JSONObject().put("city", city).toString()
         withTimeout(5000L) {
             suspendCancellableCoroutine<String> { reply ->

@@ -8,12 +8,10 @@ import 'src/capabilities.dart';
 ///
 /// Backed by ML Kit GenAI's Proofreading API on Android and by a
 /// task-specific Foundation Models prompt on iOS.
-class EdgeGenAIProofreader {
+class EdgeProofreader {
   /// Checks whether the on-device proofreading feature is available.
-  Future<EdgeGenAIAvailability> checkAvailability() {
-    return EdgeGenAIPlatform.instance.checkAvailability(
-      EdgeGenAIFeature.proofreading,
-    );
+  Future<EdgeAvailability> checkAvailability() {
+    return EdgeFeature.proofreading.checkAvailability();
   }
 
   /// Triggers the proofreading model download (if one is needed) and
@@ -21,15 +19,13 @@ class EdgeGenAIProofreader {
   ///
   /// On iOS, Apple Intelligence must be enabled by the person in Settings —
   /// there's nothing for the app to trigger, so this immediately completes.
-  Stream<EdgeGenAIDownloadProgress> downloadModel() {
-    return EdgeGenAIPlatform.instance.downloadModel(
-      EdgeGenAIFeature.proofreading,
-    );
+  Stream<EdgeDownloadProgress> downloadModel() {
+    return EdgeFeature.proofreading.downloadModel();
   }
 
   /// Proofreads [text] and returns the corrected text.
   Future<String> proofread(String text) async {
-    await requireAvailable(EdgeGenAIFeature.proofreading);
-    return EdgeGenAIPlatform.instance.proofread(text);
+    await requireAvailable(EdgeFeature.proofreading);
+    return EdgePlatform.instance.proofread(text);
   }
 }

@@ -11,7 +11,7 @@ void main() {
 
   void mock(String method, Object? Function(List<Object?> args) handler) {
     final name = '$prefix$method';
-    final codec = EdgeGenAIAndroidApi.pigeonChannelCodec;
+    final codec = EdgeAndroidApi.pigeonChannelCodec;
     messenger.setMockMessageHandler(name, (message) async {
       final args = codec.decodeMessage(message) as List<Object?>?;
       return codec.encodeMessage([handler(args ?? [])]);
@@ -22,52 +22,61 @@ void main() {
   setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
+  test('unavailable and setup states remain distinguishable', () async {
+    var status = EdgeAvailability.unavailable;
+    mock('EdgeHostApi.checkAvailability', (_) => status);
+    await expectLater(EdgeSummarizer().summarize('x'), throwsUnsupportedError);
+    for (status in [
+      EdgeAvailability.downloadable,
+      EdgeAvailability.notYetReady,
+    ]) {
+      await expectLater(
+        EdgeSummarizer().summarize('x'),
+        throwsA(
+          isA<EdgeModelSetupError>().having((e) => e.status, 'status', status),
+        ),
+      );
+    }
+  });
+
   for (final os in [TargetPlatform.iOS, TargetPlatform.macOS]) {
     test('Android-only APIs on $os fail before sending native calls', () async {
       debugDefaultTargetPlatformOverride = os;
-      for (final feature in EdgeGenAIFeature.values.where(
-        (f) => f.androidOnly,
-      )) {
-        expect(
-          await feature.checkAvailability(),
-          EdgeGenAIAvailability.unavailable,
-        );
+      for (final feature in EdgeFeature.values.where((f) => f.androidOnly)) {
+        expect(await feature.checkAvailability(), EdgeAvailability.unavailable);
       }
       await expectLater(
-        const EdgeGenAIEmbedder().embed('hi'),
+        const EdgeEmbedder().embed('hi'),
         throwsUnsupportedError,
       );
       await expectLater(
-        const EdgeGenAIDecision().ask('a', 'b'),
+        const EdgeDecision().ask('a', 'b'),
         throwsUnsupportedError,
       );
       await expectLater(
-        EdgeGenAIAgent(instructions: 'help').run('a'),
+        EdgeAgent(instructions: 'help').run('a'),
         throwsUnsupportedError,
       );
       await expectLater(
-        const EdgeGenAIAppFunctions().discover(),
+        const EdgeAppFunctions().discover(),
+        throwsUnsupportedError,
+      );
+      await expectLater(EdgeTextToSpeech().speak('Hi'), throwsUnsupportedError);
+      await expectLater(
+        const EdgeSpeechRecognizer().transcribe(Uint8List(2)),
         throwsUnsupportedError,
       );
       await expectLater(
-        EdgeGenAITextToSpeech().speak('Hi'),
-        throwsUnsupportedError,
-      );
-      await expectLater(
-        const EdgeGenAISpeechRecognizer().transcribe(Uint8List(2)),
-        throwsUnsupportedError,
-      );
-      await expectLater(
-        const EdgeGenAISpeechTranslator(
+        const EdgeSpeechTranslator(
           source: 'en-US',
           target: 'es-ES',
         ).translate(Uint8List(2)),
         throwsUnsupportedError,
       );
       await expectLater(
-        EdgeGenAIPrompt().generateContent(
+        EdgePrompt().generateContent(
           'hi',
-          options: EdgeGenAIGenerationOptions(thinkingMode: true),
+          options: EdgeGenerationOptions(thinkingMode: true),
         ),
         emitsError(isA<UnsupportedError>()),
       );
@@ -78,48 +87,42 @@ void main() {
     'unsupported Android model and downloadable model are distinct',
     () async {
       mock(
-        'EdgeGenAIHostApi.checkAvailability',
-        (args) => args.first == EdgeGenAIFeature.embeddings
-            ? EdgeGenAIAvailability.unavailable
-            : EdgeGenAIAvailability.downloadable,
+        'EdgeHostApi.checkAvailability',
+        (args) => args.first == EdgeFeature.embeddings
+            ? EdgeAvailability.unavailable
+            : EdgeAvailability.downloadable,
       );
       await expectLater(
-        const EdgeGenAIEmbedder().embed('a'),
+        const EdgeEmbedder().embed('a'),
         throwsUnsupportedError,
       );
-      await expectLater(
-        const EdgeGenAIDecision().ask('a', 'b'),
-        throwsStateError,
-      );
+      await expectLater(const EdgeDecision().ask('a', 'b'), throwsStateError);
     },
   );
 
   test(
     'speech timing and read-aloud word ranges stay with their request',
     () async {
+      mock('EdgeAndroidApi.speechStatus', (_) => EdgeAvailability.available);
       mock(
-        'EdgeGenAIAndroidApi.speechStatus',
-        (_) => EdgeGenAIAvailability.available,
-      );
-      mock(
-        'EdgeGenAIAndroidApi.transcribe',
-        (_) => EdgeGenAITranscript(
+        'EdgeAndroidApi.transcribe',
+        (_) => EdgeTranscript(
           text: 'Hello',
-          words: [EdgeGenAIWord(text: 'Hello', timestampMs: 120)],
+          words: [EdgeWord(text: 'Hello', timestampMs: 120)],
         ),
       );
-      final result = await const EdgeGenAISpeechRecognizer().transcribe(
+      final result = await const EdgeSpeechRecognizer().transcribe(
         Uint8List(2),
       );
       expect(result.words.single.timestampMs, 120);
-      const channel = '${prefix}EdgeGenAIAndroidApi.speak';
-      final codec = EdgeGenAIAndroidApi.pigeonChannelCodec;
+      const channel = '${prefix}EdgeAndroidApi.speak';
+      final codec = EdgeAndroidApi.pigeonChannelCodec;
       messenger.setMockMessageHandler(channel, (message) async {
         final args = codec.decodeMessage(message) as List<Object?>;
         final id = args.last as int;
         for (final key in [id + 1, id]) {
           await messenger.handlePlatformMessage(
-            '${prefix}EdgeGenAISpeechEvents.wordStarted',
+            '${prefix}EdgeSpeechEvents.wordStarted',
             codec.encodeMessage([key, 0, 5]),
             (_) {},
           );
@@ -128,7 +131,7 @@ void main() {
       });
       addTearDown(() => messenger.setMockMessageHandler(channel, null));
       final words = <String>[];
-      await EdgeGenAITextToSpeech().speak(
+      await EdgeTextToSpeech().speak(
         'Hello world',
         onWord: (start, end) => words.add('Hello world'.substring(start, end)),
       );
@@ -139,12 +142,9 @@ void main() {
   test(
     'stopping an agent while checking availability prevents tool dispatch',
     () async {
-      mock(
-        'EdgeGenAIHostApi.checkAvailability',
-        (_) => EdgeGenAIAvailability.available,
-      );
-      mock('EdgeGenAIAndroidApi.stopAgent', (_) => null);
-      final agent = EdgeGenAIAgent(instructions: 'help');
+      mock('EdgeHostApi.checkAvailability', (_) => EdgeAvailability.available);
+      mock('EdgeAndroidApi.stopAgent', (_) => null);
+      final agent = EdgeAgent(instructions: 'help');
       final pending = expectLater(agent.run('start'), throwsStateError);
       await agent.stop();
       await pending;
@@ -153,46 +153,40 @@ void main() {
   );
 
   test('locale pair and audio bytes reach the translator', () async {
-    mock('EdgeGenAIAndroidApi.speechStatus', (args) {
-      expect(args, [EdgeGenAIFeature.speechTranslation, 'en-US', 'es-ES']);
-      return EdgeGenAIAvailability.available;
+    mock('EdgeAndroidApi.speechStatus', (args) {
+      expect(args, [EdgeFeature.speechTranslation, 'en-US', 'es-ES']);
+      return EdgeAvailability.available;
     });
-    mock('EdgeGenAIAndroidApi.translateSpeech', (args) {
+    mock('EdgeAndroidApi.translateSpeech', (args) {
       expect(args.last, [1, 0]);
       return 'Hola';
     });
-    const translator = EdgeGenAISpeechTranslator(
-      source: 'en-US',
-      target: 'es-ES',
-    );
+    const translator = EdgeSpeechTranslator(source: 'en-US', target: 'es-ES');
     await expectLater(translator.translate(Uint8List(1)), throwsArgumentError);
     expect(await translator.translate(Uint8List.fromList([1, 0])), 'Hola');
   });
 
   test('embedding dimensions and probabilities round trip', () async {
-    mock(
-      'EdgeGenAIHostApi.checkAvailability',
-      (_) => EdgeGenAIAvailability.available,
-    );
-    mock('EdgeGenAIAndroidApi.embed', (args) {
+    mock('EdgeHostApi.checkAvailability', (_) => EdgeAvailability.available);
+    mock('EdgeAndroidApi.embed', (args) {
       expect(args, ['hello', 2]);
       return [0.4, 0.6];
     });
-    mock('EdgeGenAIAndroidApi.countEmbeddingTokens', (_) => 5);
-    mock('EdgeGenAIAndroidApi.decide', (args) {
-      expect(args.first, EdgeGenAIDecisionKind.choice);
+    mock('EdgeAndroidApi.countEmbeddingTokens', (_) => 5);
+    mock('EdgeAndroidApi.decide', (args) {
+      expect(args.first, EdgeDecisionKind.choice);
       expect(args.last, ['food', 'other']);
-      return EdgeGenAIDecisionResult(
+      return EdgeDecisionResult(
         confidence: 0.9,
         probabilities: [0.9, 0.1],
         label: 'food',
       );
     });
-    const model = EdgeGenAIEmbedder();
+    const model = EdgeEmbedder();
     expect(await model.embed('hello', dimensions: 2), [0.4, 0.6]);
     expect(await model.countTokens('hello'), 5);
     await expectLater(model.embed('hello', dimensions: 0), throwsArgumentError);
-    const decisions = EdgeGenAIDecision();
+    const decisions = EdgeDecision();
     await expectLater(
       decisions.classify('x', 'y', ['same', 'same']),
       throwsArgumentError,
@@ -206,17 +200,14 @@ void main() {
   });
 
   test('agent scopes allowed functions and snapshots to its session', () async {
-    mock(
-      'EdgeGenAIHostApi.checkAvailability',
-      (_) => EdgeGenAIAvailability.available,
-    );
+    mock('EdgeHostApi.checkAvailability', (_) => EdgeAvailability.available);
     final seen = <Object?>[];
-    mock('EdgeGenAIAndroidApi.runAgent', (args) {
+    mock('EdgeAndroidApi.runAgent', (args) {
       seen.add(args.last);
       expect(args[3], ['getLocalDate']);
-      return EdgeGenAIAgentReply(text: 'done', snapshot: 'state');
+      return EdgeAgentReply(text: 'done', snapshot: 'state');
     });
-    final agent = EdgeGenAIAgent(
+    final agent = EdgeAgent(
       instructions: 'help',
       appFunctions: ['getLocalDate'],
     );

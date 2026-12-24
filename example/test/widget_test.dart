@@ -5,33 +5,32 @@ import 'package:edge_gen_ai/edge_gen_ai_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _Features extends EdgeGenAIPlatform {
-  final hidden = <EdgeGenAIFeature>{};
+class _Features extends EdgePlatform {
+  final hidden = <EdgeFeature>{};
 
   @override
-  Future<EdgeGenAIAvailability> checkAvailability(
-    EdgeGenAIFeature feature,
-  ) async => hidden.contains(feature)
-      ? EdgeGenAIAvailability.unavailable
-      : EdgeGenAIAvailability.available;
+  Future<EdgeAvailability> checkAvailability(EdgeFeature feature) async =>
+      hidden.contains(feature)
+      ? EdgeAvailability.unavailable
+      : EdgeAvailability.available;
 
   @override
   Future<int> getContextSize() async => 8192;
 }
 
 void main() {
-  final original = EdgeGenAIPlatform.instance;
+  final original = EdgePlatform.instance;
   late _Features platform;
   setUp(() {
     platform = _Features();
-    EdgeGenAIPlatform.instance = platform;
+    EdgePlatform.instance = platform;
   });
-  tearDown(() => EdgeGenAIPlatform.instance = original);
+  tearDown(() => EdgePlatform.instance = original);
 
   testWidgets(
     'Apple only shows common features and hides unavailable image controls',
     (tester) async {
-      platform.hidden.add(EdgeGenAIFeature.imageDescription);
+      platform.hidden.add(EdgeFeature.imageDescription);
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
       expect(find.text('Chat'), findsOneWidget);
@@ -57,10 +56,7 @@ void main() {
   testWidgets('Android hides individual unavailable features and refreshes', (
     tester,
   ) async {
-    platform.hidden.addAll([
-      EdgeGenAIFeature.embeddings,
-      EdgeGenAIFeature.thinkingMode,
-    ]);
+    platform.hidden.addAll([EdgeFeature.embeddings, EdgeFeature.thinkingMode]);
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
     expect(find.text('Embeddings'), findsNothing);

@@ -21,7 +21,7 @@ data class ToolDecision(
     @Guide(description = "User-facing response when action is answer; otherwise empty")
     val answer: String,
 ) {
-    fun toolCall(tools: List<EdgeGenAIToolDefinition>): ParsedToolCall? {
+    fun toolCall(tools: List<EdgeToolDefinition>): ParsedToolCall? {
         require(action == "tool" || action == "answer") { "Unknown tool decision action." }
         if (action == "answer") {
             require(tool.isEmpty() && answer.isNotBlank()) { "Invalid final answer decision." }

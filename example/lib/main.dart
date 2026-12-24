@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:edge_gen_ai/edge_gen_ai.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -64,7 +65,7 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
-  Map<EdgeGenAIFeature, EdgeGenAIAvailability>? _status;
+  Map<EdgeFeature, EdgeAvailability>? _status;
   bool _checking = false;
 
   @override
@@ -77,11 +78,22 @@ class _MyAppState extends State<MyApp> {
     if (_checking) return;
     setState(() => _checking = true);
     final entries = await Future.wait(
-      EdgeGenAIFeature.values.map((feature) async {
+      EdgeFeature.values.map((feature) async {
+        final trace =
+            kDebugMode &&
+            const {
+              EdgeFeature.prompt,
+              EdgeFeature.nativeFunctionCalling,
+              EdgeFeature.agent,
+              EdgeFeature.appFunctions,
+            }.contains(feature);
         try {
-          return MapEntry(feature, await feature.checkAvailability());
-        } on Exception {
-          return MapEntry(feature, EdgeGenAIAvailability.unavailable);
+          final status = await feature.checkAvailability();
+          if (trace) debugPrint('[EGA-01] ${feature.name}: ${status.name}');
+          return MapEntry(feature, status);
+        } on Exception catch (error) {
+          if (trace) debugPrint('[EGA-01] ${feature.name} failed: $error');
+          return MapEntry(feature, EdgeAvailability.unavailable);
         }
       }),
     );
@@ -94,20 +106,15 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    final status = _status ?? const <EdgeGenAIFeature, EdgeGenAIAvailability>{};
+    final status = _status ?? const <EdgeFeature, EdgeAvailability>{};
     final tabs = <Tab>[];
     final pages = <Widget>[];
-    bool ready(EdgeGenAIFeature feature) =>
-        status[feature] == EdgeGenAIAvailability.available;
+    bool ready(EdgeFeature feature) =>
+        status[feature] == EdgeAvailability.available;
 
-    void add(
-      EdgeGenAIFeature feature,
-      String title,
-      IconData icon,
-      Widget page,
-    ) {
+    void add(EdgeFeature feature, String title, IconData icon, Widget page) {
       final state = status[feature];
-      if (state == null || state == EdgeGenAIAvailability.unavailable) return;
+      if (state == null || state == EdgeAvailability.unavailable) return;
       tabs.add(Tab(icon: Icon(icon), text: title));
       pages.add(
         KeyedSubtree(
@@ -124,50 +131,49 @@ class _MyAppState extends State<MyApp> {
     }
 
     add(
-      EdgeGenAIFeature.prompt,
+      EdgeFeature.prompt,
       'Chat',
       Icons.chat_bubble_outline,
       ChatPage(
-        canThink: ready(EdgeGenAIFeature.thinkingMode),
-        canInstruct: ready(EdgeGenAIFeature.systemInstructions),
-        canAttach: ready(EdgeGenAIFeature.imageDescription),
+        canThink: ready(EdgeFeature.thinkingMode),
+        canInstruct: ready(EdgeFeature.systemInstructions),
+        canAttach: ready(EdgeFeature.imageDescription),
       ),
     );
-    if (ready(EdgeGenAIFeature.prompt)) {
+    if (ready(EdgeFeature.prompt)) {
       add(
-        EdgeGenAIFeature.prompt,
+        EdgeFeature.prompt,
         'Function calling',
         Icons.call_outlined,
         FunctionCallingPage(onThemeChanged: _setTheme),
       );
     }
     add(
-      EdgeGenAIFeature.summarization,
+      EdgeFeature.summarization,
       'Summarize',
       Icons.summarize_outlined,
       const SummarizePage(),
     );
     add(
-      EdgeGenAIFeature.proofreading,
+      EdgeFeature.proofreading,
       'Proofread',
       Icons.spellcheck,
       const ProofreadPage(),
     );
     add(
-      EdgeGenAIFeature.rewriting,
+      EdgeFeature.rewriting,
       'Rewrite',
       Icons.auto_fix_high,
       const RewritePage(),
     );
     add(
-      EdgeGenAIFeature.imageDescription,
+      EdgeFeature.imageDescription,
       'Describe image',
       Icons.image_outlined,
       const ImageDescriptionPage(),
     );
     for (final item in deviceDemos.entries) {
-      if (item.key == EdgeGenAIFeature.agent &&
-          !ready(EdgeGenAIFeature.prompt)) {
+      if (item.key == EdgeFeature.agent && !ready(EdgeFeature.prompt)) {
         continue;
       }
       add(
@@ -176,13 +182,13 @@ class _MyAppState extends State<MyApp> {
         item.value.icon,
         DeviceDemo(
           feature: item.key,
-          canUseFunctions: ready(EdgeGenAIFeature.appFunctions),
+          canUseFunctions: ready(EdgeFeature.appFunctions),
         ),
       );
     }
-    if (ready(EdgeGenAIFeature.prompt)) {
+    if (ready(EdgeFeature.prompt)) {
       add(
-        EdgeGenAIFeature.prompt,
+        EdgeFeature.prompt,
         'Example',
         Icons.widgets_outlined,
         const ExamplesPage(),
@@ -280,7 +286,7 @@ class _ChatMessage {
   final Uint8List? image;
 }
 
-/// Chat demo built on [EdgeGenAIPrompt] with conversation memory.
+/// Chat demo built on [EdgePrompt] with conversation memory.
 class ChatPage extends StatefulWidget {
   const ChatPage({
     super.key,
@@ -304,7 +310,7 @@ class _ChatPageState extends State<ChatPage>
   bool _managing = false;
   int? _contextSize;
   String? _instructions;
-  var _prompt = EdgeGenAIPrompt(useMemory: true);
+  var _prompt = EdgePrompt(useMemory: true);
   Uint8List? _saved;
   List<_ChatMessage> _savedMessages = [];
 
@@ -402,7 +408,7 @@ class _ChatPageState extends State<ChatPage>
           prompt,
           image: image,
           options: _thinking && widget.canThink
-              ? EdgeGenAIGenerationOptions(thinkingMode: true)
+              ? EdgeGenerationOptions(thinkingMode: true)
               : null,
         )
         .listen(
@@ -438,11 +444,11 @@ class _ChatPageState extends State<ChatPage>
 
   void _setUseMemory(bool useMemory) {
     if (useMemory == _prompt.useMemory) return;
-    // useMemory is fixed per EdgeGenAIPrompt instance, so switching it means
+    // useMemory is fixed per EdgePrompt instance, so switching it means
     // starting a fresh conversation on a new instance.
     setState(() {
       _prompt.resetConversation();
-      _prompt = EdgeGenAIPrompt(
+      _prompt = EdgePrompt(
         useMemory: useMemory,
         systemInstructions: _instructions,
       );
@@ -515,7 +521,7 @@ class _ChatPageState extends State<ChatPage>
               ),
               onChanged: (value) {
                 _instructions = value.trim().isEmpty ? null : value.trim();
-                _prompt = EdgeGenAIPrompt(
+                _prompt = EdgePrompt(
                   useMemory: _prompt.useMemory,
                   systemInstructions: _instructions,
                 );
@@ -755,46 +761,46 @@ class _TextToolPageState extends State<_TextToolPage>
 
   class _FunctionCallingPageState extends State<FunctionCallingPage>
       with AutomaticKeepAliveClientMixin {
-    late final EdgeGenAIPrompt _prompt = EdgeGenAIPrompt(
+    late final EdgePrompt _prompt = EdgePrompt(
       tools: [
-        EdgeGenAITool(
+        EdgeTool(
           name: 'get_battery_percentage',
           description: 'Gets the current device battery percentage.',
           onCall: (_) async => '${await Battery().batteryLevel}%',
         ),
-        EdgeGenAITool(
+        EdgeTool(
           name: 'get_device_status',
           description:
               'Gets the default device status. Both parameters are optional '
               'and default to false when omitted.',
           parameters: [
-            EdgeGenAIToolParameter(
+            EdgeToolParameter(
               name: 'includeBattery',
               description: 'Whether to include the battery percentage.',
-              type: EdgeGenAIToolParameterType.boolean,
+              type: EdgeToolParameterType.boolean,
               isRequired: false,
             ),
-            EdgeGenAIToolParameter(
+            EdgeToolParameter(
               name: 'verbose',
               description: 'Whether to include extra status detail.',
-              type: EdgeGenAIToolParameterType.boolean,
+              type: EdgeToolParameterType.boolean,
               isRequired: false,
             ),
           ],
           onCall: _getDeviceStatus,
         ),
-        EdgeGenAITool(
+        EdgeTool(
           name: 'create_reminder',
           description: 'Creates a reminder after a specified number of minutes.',
           parameters: [
-            EdgeGenAIToolParameter(
+            EdgeToolParameter(
               name: 'title',
               description: 'What the reminder is about.',
             ),
-            EdgeGenAIToolParameter(
+            EdgeToolParameter(
               name: 'minutesFromNow',
               description: 'How many minutes from now it should fire.',
-              type: EdgeGenAIToolParameterType.integer,
+              type: EdgeToolParameterType.integer,
             ),
           ],
           onCall: _createReminder,
@@ -988,7 +994,7 @@ class _TextToolPageState extends State<_TextToolPage>
   }
 }
 
-/// Demo of [EdgeGenAISummarizer].
+/// Demo of [EdgeSummarizer].
 class SummarizePage extends StatelessWidget {
   const SummarizePage({super.key});
 
@@ -1011,12 +1017,12 @@ class SummarizePage extends StatelessWidget {
           'get-together for the following weekend.',
       buttonLabel: 'Summarize',
       icon: Icons.summarize_outlined,
-      action: EdgeGenAISummarizer().summarize,
+      action: EdgeSummarizer().summarize,
     );
   }
 }
 
-/// Demo of [EdgeGenAIProofreader].
+/// Demo of [EdgeProofreader].
 class ProofreadPage extends StatelessWidget {
   const ProofreadPage({super.key});
 
@@ -1028,12 +1034,12 @@ class ProofreadPage extends StatelessWidget {
           'and everyone was outside enjoying the wether',
       buttonLabel: 'Proofread',
       icon: Icons.spellcheck,
-      action: EdgeGenAIProofreader().proofread,
+      action: EdgeProofreader().proofread,
     );
   }
 }
 
-/// Demo of [EdgeGenAIRewriter], which additionally needs a style picker.
+/// Demo of [EdgeRewriter], which additionally needs a style picker.
 class RewritePage extends StatefulWidget {
   const RewritePage({super.key});
 
@@ -1043,13 +1049,13 @@ class RewritePage extends StatefulWidget {
 
 class _RewritePageState extends State<RewritePage>
     with AutomaticKeepAliveClientMixin {
-  final _rewriter = EdgeGenAIRewriter();
+  final _rewriter = EdgeRewriter();
   final _controller = TextEditingController(
     text:
         'Hey, can you send me the report when you get a chance? Thanks a '
         'lot!',
   );
-  EdgeGenAIRewriteStyle _style = EdgeGenAIRewriteStyle.professional;
+  EdgeRewriteStyle _style = EdgeRewriteStyle.professional;
   String? _result;
   bool _isRunning = false;
 
@@ -1115,10 +1121,10 @@ class _RewritePageState extends State<RewritePage>
                     : const Icon(Icons.auto_fix_high),
                 label: const Text('Rewrite'),
               ),
-              DropdownButton<EdgeGenAIRewriteStyle>(
+              DropdownButton<EdgeRewriteStyle>(
                 value: _style,
                 items: [
-                  for (final style in EdgeGenAIRewriteStyle.values)
+                  for (final style in EdgeRewriteStyle.values)
                     DropdownMenuItem(value: style, child: Text(style.name)),
                 ],
                 onChanged: (style) {
@@ -1135,7 +1141,7 @@ class _RewritePageState extends State<RewritePage>
   }
 }
 
-/// Demo of [EdgeGenAIImageDescriber]: pick a photo, then describe it.
+/// Demo of [EdgeImageDescriber]: pick a photo, then describe it.
 class ImageDescriptionPage extends StatefulWidget {
   const ImageDescriptionPage({super.key});
 
@@ -1145,7 +1151,7 @@ class ImageDescriptionPage extends StatefulWidget {
 
 class _ImageDescriptionPageState extends State<ImageDescriptionPage>
     with AutomaticKeepAliveClientMixin {
-  final _describer = EdgeGenAIImageDescriber();
+  final _describer = EdgeImageDescriber();
   Uint8List? _imageBytes;
   String? _result;
   bool _isRunning = false;

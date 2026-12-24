@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 internal class NativeToolsTest {
-    private val tool = EdgeGenAIToolDefinition("add", "Add items", """
+    private val tool = EdgeToolDefinition("add", "Add items", """
         {"type":"object","properties":{"amounts":{"type":"array","minItems":1,
         "items":{"type":"integer","minimum":0}}},"required":["amounts"]}
     """.trimIndent())

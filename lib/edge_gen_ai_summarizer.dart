@@ -7,12 +7,10 @@ import 'src/capabilities.dart';
 ///
 /// Backed by ML Kit GenAI's Summarization API on Android and by a
 /// task-specific Foundation Models prompt on iOS.
-class EdgeGenAISummarizer {
+class EdgeSummarizer {
   /// Checks whether the on-device summarization feature is available.
-  Future<EdgeGenAIAvailability> checkAvailability() {
-    return EdgeGenAIPlatform.instance.checkAvailability(
-      EdgeGenAIFeature.summarization,
-    );
+  Future<EdgeAvailability> checkAvailability() {
+    return EdgeFeature.summarization.checkAvailability();
   }
 
   /// Triggers the summarization model download (if one is needed) and
@@ -20,15 +18,13 @@ class EdgeGenAISummarizer {
   ///
   /// On iOS, Apple Intelligence must be enabled by the person in Settings —
   /// there's nothing for the app to trigger, so this immediately completes.
-  Stream<EdgeGenAIDownloadProgress> downloadModel() {
-    return EdgeGenAIPlatform.instance.downloadModel(
-      EdgeGenAIFeature.summarization,
-    );
+  Stream<EdgeDownloadProgress> downloadModel() {
+    return EdgeFeature.summarization.downloadModel();
   }
 
   /// Summarizes [text] and returns the summary as bullet points.
   Future<String> summarize(String text) async {
-    await requireAvailable(EdgeGenAIFeature.summarization);
-    return EdgeGenAIPlatform.instance.summarize(text);
+    await requireAvailable(EdgeFeature.summarization);
+    return EdgePlatform.instance.summarize(text);
   }
 }

@@ -56,10 +56,10 @@ import kotlinx.coroutines.launch
 private class PendingGenerateContentRequest(
         val sessionId: String,
         val prompt: String,
-        val options: EdgeGenAIGenerationOptions?,
+        val options: EdgeGenerationOptions?,
         val useMemory: Boolean,
         val image: ByteArray?,
-        val tools: List<EdgeGenAIToolDefinition>
+        val tools: List<EdgeToolDefinition>
 )
 
 /** Runs a suspending operation and forwards its success or failure to Pigeon. */
@@ -77,15 +77,15 @@ internal fun <T> CoroutineScope.launchWithResult(
 }
 
 /** Emits one consistently shaped download-progress event. */
-private fun PigeonEventSink<EdgeGenAIDownloadProgress>.sendProgress(
-        status: EdgeGenAIDownloadStatus,
+private fun PigeonEventSink<EdgeDownloadProgress>.sendProgress(
+        status: EdgeDownloadStatus,
         bytesDownloaded: Long? = null
 ) {
-    success(EdgeGenAIDownloadProgress(status, bytesDownloaded))
+    success(EdgeDownloadProgress(status, bytesDownloaded))
 }
 
 /** EdgeGenAIPlugin */
-class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
+class EdgeGenAIPlugin : FlutterPlugin, EdgeHostApi {
     private var pluginBinding: FlutterPlugin.FlutterPluginBinding? = null
     private val scope = CoroutineScope(Dispatchers.Main)
     private val context: Context
@@ -125,17 +125,17 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
     }
 
     private var pendingRequest: PendingGenerateContentRequest? = null
-    private var generateContentStreamHandler: EdgeGenAIGenerateContentStreamHandler? = null
+    private var generateContentStreamHandler: EdgeGenerateContentStreamHandler? = null
 
     // RAM-only snapshots, isolated by the Dart prompt instance's session id.
     private val histories = mutableMapOf<String, ConversationHistory>()
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         pluginBinding = flutterPluginBinding
-        EdgeGenAIHostApi.setUp(flutterPluginBinding.binaryMessenger, this)
+        EdgeHostApi.setUp(flutterPluginBinding.binaryMessenger, this)
         androidFeatures = AndroidFeatures(context, scope, generativeModel,
-            EdgeGenAISpeechEvents(flutterPluginBinding.binaryMessenger))
-        EdgeGenAIAndroidApi.setUp(flutterPluginBinding.binaryMessenger, androidFeatures)
+            EdgeSpeechEvents(flutterPluginBinding.binaryMessenger))
+        EdgeAndroidApi.setUp(flutterPluginBinding.binaryMessenger, androidFeatures)
         PromptDownloadProgressStreamHandler.register(
                 flutterPluginBinding.binaryMessenger,
                 PromptDownloadStreamHandler(scope, generativeModel),
@@ -157,11 +157,11 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
                 ImageDescriptionDownloadStreamHandler(scope) { imageDescriber },
         )
         generateContentStreamHandler =
-                EdgeGenAIGenerateContentStreamHandler(
+                EdgeGenerateContentStreamHandler(
                         scope,
                         generativeModel,
                         histories,
-                        EdgeGenAIToolExecutorApi(flutterPluginBinding.binaryMessenger),
+                        EdgeToolExecutorApi(flutterPluginBinding.binaryMessenger),
                         context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
                 ) { pendingRequest.also { pendingRequest = null } }
         GenerateContentChunkStreamHandler.register(
@@ -171,18 +171,18 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
     }
 
     override fun checkAvailability(
-            feature: EdgeGenAIFeature,
-            callback: (Result<EdgeGenAIAvailability>) -> Unit
+            feature: EdgeFeature,
+            callback: (Result<EdgeAvailability>) -> Unit
     ) {
         scope.launchWithResult(callback) {
             val status =
                     when (feature) {
-                        EdgeGenAIFeature.PROMPT -> generativeModel.checkStatus()
-                        EdgeGenAIFeature.SUMMARIZATION -> summarizer.checkFeatureStatus().await()
-                        EdgeGenAIFeature.PROOFREADING -> proofreader.checkFeatureStatus().await()
-                        EdgeGenAIFeature.REWRITING ->
+                        EdgeFeature.PROMPT -> generativeModel.checkStatus()
+                        EdgeFeature.SUMMARIZATION -> summarizer.checkFeatureStatus().await()
+                        EdgeFeature.PROOFREADING -> proofreader.checkFeatureStatus().await()
+                        EdgeFeature.REWRITING ->
                                 rewriterForLifecycle.checkFeatureStatus().await()
-                        EdgeGenAIFeature.IMAGE_DESCRIPTION ->
+                        EdgeFeature.IMAGE_DESCRIPTION ->
                                 imageDescriber.checkFeatureStatus().await()
                         else -> androidFeatures.status(feature)
                     }
@@ -210,10 +210,10 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
     override fun startGenerateContent(
             sessionId: String,
             prompt: String,
-            options: EdgeGenAIGenerationOptions?,
+            options: EdgeGenerationOptions?,
             useMemory: Boolean,
             image: ByteArray?,
-            tools: List<EdgeGenAIToolDefinition>
+            tools: List<EdgeToolDefinition>
     ) {
         pendingRequest =
                 PendingGenerateContentRequest(sessionId, prompt, options, useMemory, image, tools)
@@ -243,17 +243,17 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
 
     override fun rewrite(
             text: String,
-            style: EdgeGenAIRewriteStyle,
+            style: EdgeRewriteStyle,
             callback: (Result<String>) -> Unit
     ) {
         val outputType =
                 when (style) {
-                    EdgeGenAIRewriteStyle.REPHRASE -> RewriterOptions.OutputType.REPHRASE
-                    EdgeGenAIRewriteStyle.ELABORATE -> RewriterOptions.OutputType.ELABORATE
-                    EdgeGenAIRewriteStyle.EMOJIFY -> RewriterOptions.OutputType.EMOJIFY
-                    EdgeGenAIRewriteStyle.SHORTEN -> RewriterOptions.OutputType.SHORTEN
-                    EdgeGenAIRewriteStyle.FRIENDLY -> RewriterOptions.OutputType.FRIENDLY
-                    EdgeGenAIRewriteStyle.PROFESSIONAL -> RewriterOptions.OutputType.PROFESSIONAL
+                    EdgeRewriteStyle.REPHRASE -> RewriterOptions.OutputType.REPHRASE
+                    EdgeRewriteStyle.ELABORATE -> RewriterOptions.OutputType.ELABORATE
+                    EdgeRewriteStyle.EMOJIFY -> RewriterOptions.OutputType.EMOJIFY
+                    EdgeRewriteStyle.SHORTEN -> RewriterOptions.OutputType.SHORTEN
+                    EdgeRewriteStyle.FRIENDLY -> RewriterOptions.OutputType.FRIENDLY
+                    EdgeRewriteStyle.PROFESSIONAL -> RewriterOptions.OutputType.PROFESSIONAL
                 }
         scope.launchWithResult(callback) {
             val rewriter =
@@ -293,13 +293,13 @@ class EdgeGenAIPlugin : FlutterPlugin, EdgeGenAIHostApi {
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         scope.coroutineContext.cancelChildren()
-        EdgeGenAIAndroidApi.setUp(binding.binaryMessenger, null)
+        EdgeAndroidApi.setUp(binding.binaryMessenger, null)
         imageClient?.close()
         imageClient = null
         histories.clear()
         pendingRequest = null
         generateContentStreamHandler = null
-        pluginBinding?.let { EdgeGenAIHostApi.setUp(it.binaryMessenger, null) }
+        pluginBinding?.let { EdgeHostApi.setUp(it.binaryMessenger, null) }
         pluginBinding = null
     }
 }
@@ -309,19 +309,19 @@ private class PromptDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val generativeModel: GenerativeModel
 ) : PromptDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         scope.launch {
             generativeModel.download().collect { status ->
                 when (status) {
                     is DownloadStatus.DownloadStarted ->
-                            sink.sendProgress(EdgeGenAIDownloadStatus.STARTED)
+                            sink.sendProgress(EdgeDownloadStatus.STARTED)
                     is DownloadStatus.DownloadProgress ->
                             sink.sendProgress(
-                                    EdgeGenAIDownloadStatus.IN_PROGRESS,
+                                    EdgeDownloadStatus.IN_PROGRESS,
                                     status.totalBytesDownloaded,
                             )
                     is DownloadStatus.DownloadCompleted -> {
-                        sink.sendProgress(EdgeGenAIDownloadStatus.COMPLETED)
+                        sink.sendProgress(EdgeDownloadStatus.COMPLETED)
                         sink.endOfStream()
                     }
                     is DownloadStatus.DownloadFailed ->
@@ -342,14 +342,14 @@ private class PromptDownloadStreamHandler(
  */
 private fun downloadFeatureInto(
         scope: CoroutineScope,
-        sink: PigeonEventSink<EdgeGenAIDownloadProgress>,
+        sink: PigeonEventSink<EdgeDownloadProgress>,
         checkStatus: suspend () -> Int,
         download: (DownloadCallback) -> Unit
 ) {
     scope.launch {
         try {
             if (checkStatus() == FeatureStatus.AVAILABLE) {
-                sink.sendProgress(EdgeGenAIDownloadStatus.COMPLETED)
+                sink.sendProgress(EdgeDownloadStatus.COMPLETED)
                 sink.endOfStream()
                 return@launch
             }
@@ -362,13 +362,13 @@ private fun downloadFeatureInto(
         download(
                 object : DownloadCallback {
                     override fun onDownloadStarted(bytesToDownload: Long) {
-                        scope.launch { sink.sendProgress(EdgeGenAIDownloadStatus.STARTED) }
+                        scope.launch { sink.sendProgress(EdgeDownloadStatus.STARTED) }
                     }
 
                     override fun onDownloadProgress(totalBytesDownloaded: Long) {
                         scope.launch {
                             sink.sendProgress(
-                                    EdgeGenAIDownloadStatus.IN_PROGRESS,
+                                    EdgeDownloadStatus.IN_PROGRESS,
                                     totalBytesDownloaded,
                             )
                         }
@@ -376,7 +376,7 @@ private fun downloadFeatureInto(
 
                     override fun onDownloadCompleted() {
                         scope.launch {
-                            sink.sendProgress(EdgeGenAIDownloadStatus.COMPLETED)
+                            sink.sendProgress(EdgeDownloadStatus.COMPLETED)
                             sink.endOfStream()
                         }
                     }
@@ -393,7 +393,7 @@ private class SummarizationDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val summarizer: () -> Summarizer
 ) : SummarizationDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         downloadFeatureInto(
                 scope,
                 sink,
@@ -407,7 +407,7 @@ private class ProofreadingDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val proofreader: () -> Proofreader
 ) : ProofreadingDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         downloadFeatureInto(
                 scope,
                 sink,
@@ -421,7 +421,7 @@ private class RewritingDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val rewriter: () -> Rewriter
 ) : RewritingDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         downloadFeatureInto(
                 scope,
                 sink,
@@ -435,7 +435,7 @@ private class ImageDescriptionDownloadStreamHandler(
         private val scope: CoroutineScope,
         private val imageDescriber: () -> ImageDescriber
 ) : ImageDescriptionDownloadProgressStreamHandler() {
-    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeGenAIDownloadProgress>) {
+    override fun onListen(p0: Any?, sink: PigeonEventSink<EdgeDownloadProgress>) {
         downloadFeatureInto(
                 scope,
                 sink,
@@ -451,20 +451,20 @@ private class ImageDescriptionDownloadStreamHandler(
  *
  * When the request carries tools, generation prefers native calls over structured or text decisions.
  * The selected
- * Dart tool runs via [EdgeGenAIToolExecutorApi], and its result is emitted directly as a single
+ * Dart tool runs via [EdgeToolExecutorApi], and its result is emitted directly as a single
  * event. If no tool is selected, the model's answer is emitted instead. Devices without ML Kit's
  * structured-output feature use a validated JSON decision from the text fallback.
  */
-private class EdgeGenAIGenerateContentStreamHandler(
+private class EdgeGenerateContentStreamHandler(
         private val scope: CoroutineScope,
         private val generativeModel: GenerativeModel,
         private val histories: MutableMap<String, ConversationHistory>,
-        private val toolExecutorApi: EdgeGenAIToolExecutorApi,
+        private val toolExecutorApi: EdgeToolExecutorApi,
         private val debugLoggingEnabled: Boolean,
         private val takePendingRequest: () -> PendingGenerateContentRequest?
 ) : GenerateContentChunkStreamHandler() {
     private companion object {
-        const val LOG_TAG = "EdgeGenAI"
+        const val LOG_TAG = "Edge"
         // Keep payloads below Logcat's per-entry limit, including multibyte text.
         const val LOG_CHUNK_SIZE = 1000
     }
@@ -603,7 +603,7 @@ private class EdgeGenAIGenerateContentStreamHandler(
                 }
     }
 
-    private val summaryOptions = EdgeGenAIGenerationOptions(temperature = 0.0)
+    private val summaryOptions = EdgeGenerationOptions(temperature = 0.0)
     private val summarizer = ConversationSummarizer(
         fits = { fitsBudget(it, null, summaryOptions) },
         generate = { text ->
@@ -634,7 +634,7 @@ private class EdgeGenAIGenerateContentStreamHandler(
     private suspend fun fitsBudget(
             prompt: String,
             bitmap: Bitmap?,
-            options: EdgeGenAIGenerationOptions?,
+            options: EdgeGenerationOptions?,
             structured: Boolean = false,
             nativeTools: List<FunctionDeclaration> = emptyList(),
     ): Boolean {
@@ -754,7 +754,7 @@ private class EdgeGenAIGenerateContentStreamHandler(
     private fun buildGenerateRequest(
         prompt: String,
         bitmap: Bitmap?,
-        options: EdgeGenAIGenerationOptions?,
+        options: EdgeGenerationOptions?,
         nativeTools: List<FunctionDeclaration> = emptyList(),
     ): GenerateContentRequest {
         val builder = if (bitmap == null)
