@@ -132,12 +132,22 @@ class _MyAppState extends State<MyApp> {
 
     add(
       EdgeFeature.prompt,
-      'Chat',
+      'Prompt',
       Icons.chat_bubble_outline,
-      ChatPage(
+      PromptPage(
         canThink: ready(EdgeFeature.thinkingMode),
         canInstruct: ready(EdgeFeature.systemInstructions),
         canAttach: ready(EdgeFeature.imageDescription),
+      ),
+    );
+    add(
+      EdgeFeature.agent,
+      'Agent',
+      Icons.smart_toy_outlined,
+      DeviceDemo(
+        feature: EdgeFeature.agent,
+        nativeCalling: ready(EdgeFeature.nativeFunctionCalling),
+        canUseFunctions: ready(EdgeFeature.appFunctions),
       ),
     );
     if (ready(EdgeFeature.prompt)) {
@@ -173,9 +183,6 @@ class _MyAppState extends State<MyApp> {
       const ImageDescriptionPage(),
     );
     for (final item in deviceDemos.entries) {
-      if (item.key == EdgeFeature.agent && !ready(EdgeFeature.prompt)) {
-        continue;
-      }
       add(
         item.key,
         item.value.title,
@@ -286,9 +293,9 @@ class _ChatMessage {
   final Uint8List? image;
 }
 
-/// Chat demo built on [EdgePrompt] with conversation memory.
-class ChatPage extends StatefulWidget {
-  const ChatPage({
+/// One independent request per send.
+class PromptPage extends StatefulWidget {
+  const PromptPage({
     super.key,
     this.canThink = false,
     this.canInstruct = false,
@@ -299,21 +306,17 @@ class ChatPage extends StatefulWidget {
   final bool canAttach;
 
   @override
-  State<ChatPage> createState() => _ChatPageState();
+  State<PromptPage> createState() => _PromptPageState();
 }
 
-class _ChatPageState extends State<ChatPage>
+class _PromptPageState extends State<PromptPage>
     with AutomaticKeepAliveClientMixin {
   final List<_ChatMessage> _messages = [];
   bool _isGenerating = false;
   bool _thinking = false;
-  bool _managing = false;
   int? _contextSize;
   String? _instructions;
-  var _prompt = EdgePrompt(useMemory: true);
-  Uint8List? _saved;
-  List<_ChatMessage> _savedMessages = [];
-
+  var _prompt = EdgePrompt();
   final _promptController = TextEditingController();
   Uint8List? _pendingImage;
 
@@ -328,6 +331,7 @@ class _ChatPageState extends State<ChatPage>
 
   @override
   void dispose() {
+    if (_isGenerating) _prompt.stop();
     _promptController.dispose();
     super.dispose();
   }
@@ -340,43 +344,6 @@ class _ChatPageState extends State<ChatPage>
       return;
     } on Exception {
       // Chat still works if the model cannot report a token limit.
-    }
-  }
-
-  Future<void> _manage(String action) async {
-    setState(() => _managing = true);
-    try {
-      switch (action) {
-        case 'Save':
-          _saved = await _prompt.saveConversation();
-          _savedMessages = List.of(_messages);
-        case 'Restore':
-          await _prompt.restoreConversation(_saved!);
-          _messages
-            ..clear()
-            ..addAll(_savedMessages);
-        case 'Compact':
-          await _prompt.compactHistory();
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(switch (action) {
-              'Save' => 'Saved for this demo session.',
-              'Restore' => 'Conversation restored.',
-              _ => 'Model history compacted.',
-            }),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('$error')));
-      }
-    } finally {
-      if (mounted) setState(() => _managing = false);
     }
   }
 
@@ -397,6 +364,7 @@ class _ChatPageState extends State<ChatPage>
     final modelMessage = _ChatMessage(isUser: false, text: '');
     setState(() {
       _isGenerating = true;
+      _messages.clear();
       _messages.add(_ChatMessage(isUser: true, text: prompt, image: image));
       _messages.add(modelMessage);
       _pendingImage = null;
@@ -436,31 +404,11 @@ class _ChatPageState extends State<ChatPage>
     setState(() => _isGenerating = false);
   }
 
-  Future<void> _resetConversation() async {
-    await _prompt.resetConversation();
-    if (!mounted) return;
-    setState(() => _messages.clear());
-  }
-
-  void _setUseMemory(bool useMemory) {
-    if (useMemory == _prompt.useMemory) return;
-    // useMemory is fixed per EdgePrompt instance, so switching it means
-    // starting a fresh conversation on a new instance.
-    setState(() {
-      _prompt.resetConversation();
-      _prompt = EdgePrompt(
-        useMemory: useMemory,
-        systemInstructions: _instructions,
-      );
-      _messages.clear();
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = Theme.of(context).colorScheme;
-    final busy = _isGenerating || _managing;
+    final busy = _isGenerating;
     return Column(
       children: [
         Padding(
@@ -470,11 +418,6 @@ class _ChatPageState extends State<ChatPage>
             spacing: 8,
             children: [
               if (_contextSize != null) Text('$_contextSize tokens'),
-              FilterChip(
-                label: const Text('Memory'),
-                selected: _prompt.useMemory,
-                onSelected: busy ? null : _setUseMemory,
-              ),
               if (widget.canThink)
                 FilterChip(
                   label: const Text('Thinking'),
@@ -483,29 +426,12 @@ class _ChatPageState extends State<ChatPage>
                       ? null
                       : (value) => setState(() => _thinking = value),
                 ),
-              if (_prompt.useMemory)
-                PopupMenuButton<String>(
-                  tooltip: 'Manage conversation',
-                  enabled: !busy,
-                  icon: const Icon(Icons.history),
-                  onSelected: _manage,
-                  itemBuilder: (_) => [
-                    for (final action in ['Save', 'Restore', 'Compact'])
-                      PopupMenuItem(
-                        value: action,
-                        enabled: action == 'Restore'
-                            ? _saved != null
-                            : _messages.isNotEmpty,
-                        child: Text(action),
-                      ),
-                  ],
-                ),
               IconButton(
                 onPressed: busy || _messages.isEmpty
                     ? null
-                    : _resetConversation,
+                    : () => setState(_messages.clear),
                 icon: const Icon(Icons.add_comment_outlined),
-                tooltip: 'New conversation',
+                tooltip: 'Clear prompt',
               ),
             ],
           ),
@@ -521,16 +447,10 @@ class _ChatPageState extends State<ChatPage>
               ),
               onChanged: (value) {
                 _instructions = value.trim().isEmpty ? null : value.trim();
-                _prompt = EdgePrompt(
-                  useMemory: _prompt.useMemory,
-                  systemInstructions: _instructions,
-                );
-                _saved = null;
-                _savedMessages = [];
+                _prompt = EdgePrompt(systemInstructions: _instructions);
               },
             ),
           ),
-        if (_managing) const LinearProgressIndicator(),
         Expanded(
           child: _messages.isEmpty
               ? Center(
@@ -544,7 +464,7 @@ class _ChatPageState extends State<ChatPage>
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Say hello to get started.',
+                        'Each prompt starts fresh. Use Agent for follow-ups.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: colorScheme.outline,
                         ),
@@ -683,9 +603,7 @@ class _ChatPageState extends State<ChatPage>
                     ),
                     const SizedBox(width: 8),
                     IconButton.filled(
-                      onPressed: _managing
-                          ? null
-                          : _isGenerating
+                      onPressed: _isGenerating
                           ? _stopGeneration
                           : _generateContent,
                       icon: _isGenerating
@@ -749,175 +667,6 @@ class _TextToolPageState extends State<_TextToolPage>
     String result;
     try {
       result = await widget.action(text);
-      /*
-
-  /// Demonstrates the ways a tool can receive arguments from the model.
-  class FunctionCallingPage extends StatefulWidget {
-    const FunctionCallingPage({super.key});
-
-    @override
-    State<FunctionCallingPage> createState() => _FunctionCallingPageState();
-  }
-
-  class _FunctionCallingPageState extends State<FunctionCallingPage>
-      with AutomaticKeepAliveClientMixin {
-    late final EdgePrompt _prompt = EdgePrompt(
-      tools: [
-        EdgeTool(
-          name: 'get_battery_percentage',
-          description: 'Gets the current device battery percentage.',
-          onCall: (_) async => '${await Battery().batteryLevel}%',
-        ),
-        EdgeTool(
-          name: 'get_device_status',
-          description:
-              'Gets the default device status. Both parameters are optional '
-              'and default to false when omitted.',
-          parameters: [
-            EdgeToolParameter(
-              name: 'includeBattery',
-              description: 'Whether to include the battery percentage.',
-              type: EdgeToolParameterType.boolean,
-              isRequired: false,
-            ),
-            EdgeToolParameter(
-              name: 'verbose',
-              description: 'Whether to include extra status detail.',
-              type: EdgeToolParameterType.boolean,
-              isRequired: false,
-            ),
-          ],
-          onCall: _getDeviceStatus,
-        ),
-        EdgeTool(
-          name: 'create_reminder',
-          description: 'Creates a reminder after a specified number of minutes.',
-          parameters: [
-            EdgeToolParameter(
-              name: 'title',
-              description: 'What the reminder is about.',
-            ),
-            EdgeToolParameter(
-              name: 'minutesFromNow',
-              description: 'How many minutes from now it should fire.',
-              type: EdgeToolParameterType.integer,
-            ),
-          ],
-          onCall: _createReminder,
-        ),
-      ],
-    );
-    final _controller = TextEditingController();
-    String? _result;
-    bool _isGenerating = false;
-
-    @override
-    bool get wantKeepAlive => true;
-
-    @override
-    void dispose() {
-      _controller.dispose();
-      super.dispose();
-    }
-
-    static Future<String> _getDeviceStatus(
-      Map<String, Object?> arguments,
-    ) async {
-      final includeBattery = arguments['includeBattery'] as bool? ?? false;
-      final verbose = arguments['verbose'] as bool? ?? false;
-      final details = <String>['Device is ready.'];
-      if (includeBattery) details.add('Battery: ${await Battery().batteryLevel}%');
-      if (verbose) details.add('Using default status checks.');
-      return details.join(' ');
-    }
-
-    static Future<String> _createReminder(
-      Map<String, Object?> arguments,
-    ) async {
-      final title = arguments['title'] as String? ?? 'Untitled reminder';
-      final minutes = arguments['minutesFromNow'] as int? ?? 0;
-      return 'Reminder "$title" created for $minutes minutes from now.';
-    }
-
-    void _useExample(String prompt) {
-      setState(() => _controller.text = prompt);
-    }
-
-    void _generate() {
-      final prompt = _controller.text.trim();
-      if (prompt.isEmpty) return;
-      setState(() {
-        _isGenerating = true;
-        _result = null;
-      });
-      _prompt.generateContent(prompt).listen(
-        (chunk) {
-          if (!mounted) return;
-          setState(() => _result = chunk);
-        },
-        onError: (Object error) {
-          if (!mounted) return;
-          setState(() {
-            _isGenerating = false;
-            _result = 'Failed to generate content: $error';
-          });
-        },
-        onDone: () {
-          if (!mounted) return;
-          setState(() => _isGenerating = false);
-        },
-      );
-    }
-
-    @override
-    Widget build(BuildContext context) {
-      super.build(context);
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Choose an example, then ask the model to run it.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 12),
-            _FunctionExample(
-              title: 'No parameters, no arguments',
-              detail: 'get_battery_percentage() returns the battery level.',
-              prompt: 'What is my battery percentage?',
-              onTap: _useExample,
-            ),
-            const SizedBox(height: 8),
-            _FunctionExample(
-              title: 'Few parameters, no arguments',
-              detail: 'get_device_status has two optional values and uses defaults.',
-              prompt: 'Give me the default device status.',
-              onTap: _useExample,
-            ),
-            const SizedBox(height: 8),
-            _FunctionExample(
-              title: 'Few parameters, few arguments',
-              detail: 'create_reminder receives a title and a number of minutes.',
-              prompt: 'Remind me to stretch in 15 minutes.',
-              onTap: _useExample,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _controller,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Prompt',
-                border: OutlineInputBorder(),
-              ),
-              onSubmitted: (_) => _generate(),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: _isGenerating ? null : _generate,
-              icon: _isGenerating
-                  ? const SizedBox(
-      */
     } catch (error) {
       result = 'Failed: $error';
     }
@@ -932,35 +681,6 @@ class _TextToolPageState extends State<_TextToolPage>
   Widget build(BuildContext context) {
     super.build(context);
 
-    /*
-  }
-
-  class _FunctionExample extends StatelessWidget {
-    const _FunctionExample({
-      required this.title,
-      required this.detail,
-      required this.prompt,
-      required this.onTap,
-    });
-
-    final String title;
-    final String detail;
-    final String prompt;
-    final ValueChanged<String> onTap;
-
-    @override
-    Widget build(BuildContext context) {
-      return ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        tileColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        title: Text(title),
-        subtitle: Text(detail),
-        trailing: const Icon(Icons.arrow_forward),
-        onTap: () => onTap(prompt),
-      );
-    }
-  */
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(

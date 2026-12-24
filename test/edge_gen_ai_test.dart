@@ -85,10 +85,7 @@ void main() {
   test(
     'system instructions are bound to the prompt without modifying caller options',
     () async {
-      final prompt = EdgePrompt(
-        useMemory: true,
-        systemInstructions: 'Be brief.',
-      );
+      final prompt = EdgePrompt(systemInstructions: 'Be brief.');
       final options = EdgeGenerationOptions(
         temperature: 0.3,
         maxOutputTokens: 123,
@@ -99,14 +96,6 @@ void main() {
       expect(fakePlatform.receivedOptions!.maxOutputTokens, 123);
       expect(options.systemInstructions, isNull);
       expect(await prompt.getContextSize(), 8192);
-      final snapshot = await prompt.saveConversation();
-      await prompt.restoreConversation(snapshot);
-      await prompt.compactHistory();
-      await expectLater(
-        prompt.restoreConversation(Uint8List(0)),
-        throwsArgumentError,
-      );
-      await expectLater(EdgePrompt().saveConversation(), throwsStateError);
     },
   );
 
@@ -136,12 +125,11 @@ void main() {
   });
 
   test('each EdgePrompt instance has its own session', () async {
-    final first = EdgePrompt(useMemory: true);
-    final second = EdgePrompt(useMemory: true);
+    final first = EdgePrompt();
+    final second = EdgePrompt();
 
     await first.generateContent('a prompt').drain<void>();
     await second.generateContent('a prompt').drain<void>();
-    await first.resetConversation();
 
     expect(fakePlatform.generateContentSessionIds, hasLength(2));
     expect(
@@ -149,9 +137,6 @@ void main() {
       hasLength(2),
       reason: 'instances must not share a session id',
     );
-    expect(fakePlatform.resetConversationSessionIds, [
-      fakePlatform.generateContentSessionIds.first,
-    ]);
   });
 
   test('generateContent passes the instance tools to the platform', () async {

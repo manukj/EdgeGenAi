@@ -4,6 +4,8 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:edge_gen_ai/edge_gen_ai.dart';
 import 'package:flutter/material.dart';
 
+import 'tool_request.dart';
+
 import 'weather_tool.dart';
 
 /// Demonstrates theme-changing tools with no, optional, and explicit arguments.
@@ -41,7 +43,7 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
     (name: 'get_battery_level', prompt: 'What is the battery level?'),
   ];
 
-  late final EdgePrompt _prompt = EdgePrompt(
+  late final _prompt = ToolRequest(
     tools: [
       weatherTool(),
       EdgeTool(
@@ -204,6 +206,7 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
 
   @override
   void dispose() {
+    if (_isGenerating) _prompt.stop();
     _controller.dispose();
     super.dispose();
   }

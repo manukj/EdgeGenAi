@@ -540,7 +540,10 @@ private class EdgeGenerateContentStreamHandler(
                             else generativeModel.getAvailableFeatures()
                         val nativeTools = if (!request.useMemory && Feature.FUNCTION_CALLING in features)
                             request.tools.map { it.declaration() } else emptyList()
-                        val structuredToolsAvailable = nativeTools.isEmpty() &&
+                        check(request.useMemory || request.tools.isEmpty() || nativeTools.isNotEmpty()) {
+                            "One-shot tools require native function calling."
+                        }
+                        val structuredToolsAvailable = request.useMemory &&
                             Feature.STRUCTURED_OUTPUT in features
                         if (request.useMemory) tokenLimit = generativeModel.getTokenLimit()
                         val prepared =

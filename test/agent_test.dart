@@ -78,6 +78,27 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  test('reusing Prompt never sends history or a JSON tool request', () async {
+    final prompt = EdgePrompt();
+    await prompt.generateContent('London').drain<void>();
+    expect(await prompt.generateContent('where').last, '/where');
+    expect(model.memory, false);
+    final withTools = EdgePrompt(
+      tools: [
+        EdgeTool(
+          name: 'weather',
+          description: 'weather',
+          onCall: (_) async => 'sun',
+        ),
+      ],
+    );
+    await expectLater(
+      withTools.generateContent('x').last,
+      throwsUnsupportedError,
+    );
+    expect(model.requests, ['London', 'where']);
+  });
+
   for (final os in [
     TargetPlatform.android,
     TargetPlatform.iOS,

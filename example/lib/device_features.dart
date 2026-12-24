@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'weather_tool.dart';
 
 const deviceDemos = {
-  EdgeFeature.agent: (title: 'Agent', icon: Icons.smart_toy_outlined),
   EdgeFeature.embeddings: (title: 'Embeddings', icon: Icons.search),
   EdgeFeature.decisions: (title: 'Decisions', icon: Icons.rule),
   EdgeFeature.speechRecognition: (
@@ -95,9 +94,11 @@ class DeviceDemo extends StatefulWidget {
     super.key,
     required this.feature,
     required this.canUseFunctions,
+    this.nativeCalling = false,
   });
   final EdgeFeature feature;
   final bool canUseFunctions;
+  final bool nativeCalling;
   @override
   State<DeviceDemo> createState() => _DeviceDemoState();
 }
@@ -111,7 +112,40 @@ class _DeviceDemoState extends State<DeviceDemo>
   final speaker = EdgeTextToSpeech();
   final selected = <String>{};
   List<String> functions = [];
+  final conversation = <String>[];
+  List<String> savedMessages = [];
   EdgeAgent? agent;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.feature == EdgeFeature.agent) {
+      input.text = 'What is the weather in London?';
+    }
+  }
+
+  Future<String> ask() async {
+    final prompt = input.text.trim();
+    if (prompt.isEmpty) return 'Enter a message.';
+    final active = currentAgent;
+    await for (final event in active.runStream(prompt)) {
+      if (!mounted) return '';
+      switch (event) {
+        case EdgeAgentText(:final text):
+          setState(() => result = text);
+        case EdgeAgentCompleted(:final text):
+          conversation.add('You: $prompt\nAgent: $text');
+          input.clear();
+          return '';
+        case EdgeAgentCancelled():
+          return 'Stopped.';
+        case EdgeAgentFailure(:final error):
+          return error.toString();
+      }
+    }
+    return '';
+  }
+
   Uint8List? snapshot;
   String result = '';
   bool busy = false;
@@ -217,7 +251,10 @@ class _DeviceDemoState extends State<DeviceDemo>
   EdgeAgent get currentAgent => agent ??= EdgeAgent(
     instructions: 'Help the user plan their day. Use only approved tools.',
     appFunctions: selected.toList(),
-    tools: widget.canUseFunctions ? const [] : [weatherTool()],
+    tools:
+        defaultTargetPlatform == TargetPlatform.android && widget.nativeCalling
+        ? const []
+        : [weatherTool()],
   );
 
   Widget button(String label, Future<String> Function() action) => FilledButton(
@@ -235,6 +272,21 @@ class _DeviceDemoState extends State<DeviceDemo>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (feature == EdgeFeature.agent) ...[
+          Text(
+            'Backend: ${agent?.backend?.name ?? (defaultTargetPlatform != TargetPlatform.android
+                    ? "appleNative"
+                    : widget.nativeCalling
+                    ? "androidNative"
+                    : "androidManaged")}',
+          ),
+          for (final message in conversation)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: SelectableText(message),
+            ),
+          const SizedBox(height: 12),
+        ],
         if (useFile) ...[
           Text(
             translate
@@ -279,6 +331,7 @@ class _DeviceDemoState extends State<DeviceDemo>
                       }
                       agent?.dispose();
                       agent = null;
+                      conversation.clear();
                       snapshot = null;
                     }),
             ),
@@ -302,26 +355,35 @@ class _DeviceDemoState extends State<DeviceDemo>
                 ),
             ],
             if (feature == EdgeFeature.agent) ...[
-              button('Run agent', () => currentAgent.run(input.text)),
+              button('Run agent', ask),
               if (busy)
                 OutlinedButton(
-                  onPressed: agent?.stop,
+                  onPressed: () => agent?.stop(),
                   child: const Text('Stop'),
                 ),
               if (agent?.backend != null) ...[
-                Text(currentAgent.backend!.name),
+                if (currentAgent.backend != EdgeAgentBackend.androidNative)
+                  button('Compact', () async {
+                    await currentAgent.compactHistory();
+                    return 'History compacted.';
+                  }),
                 button('Save', () async {
                   snapshot = await currentAgent.saveConversation();
+                  savedMessages = List.of(conversation);
                   return 'Saved for this demo session.';
                 }),
                 button('Reset', () async {
                   await currentAgent.resetConversation();
+                  conversation.clear();
                   return 'Conversation reset.';
                 }),
               ],
               if (snapshot != null)
                 button('Restore', () async {
                   await currentAgent.restoreConversation(snapshot!);
+                  conversation
+                    ..clear()
+                    ..addAll(savedMessages);
                   return 'Agent session restored';
                 }),
             ],

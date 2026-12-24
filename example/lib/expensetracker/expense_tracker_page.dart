@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:edge_gen_ai/edge_gen_ai.dart';
 import 'package:flutter/material.dart';
 
+import '../tool_request.dart';
+
 class ExpenseTrackerPage extends StatefulWidget {
   const ExpenseTrackerPage({super.key});
 
@@ -36,7 +38,7 @@ class _ExpenseTrackerPageState extends State<ExpenseTrackerPage> {
   EdgeAvailability? _availability;
   String? _status;
 
-  late final _prompt = EdgePrompt(
+  late final _prompt = ToolRequest(
     tools: [
       EdgeTool(
         name: 'add_expense',

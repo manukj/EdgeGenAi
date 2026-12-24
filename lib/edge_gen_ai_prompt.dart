@@ -13,31 +13,16 @@ import 'src/capabilities.dart';
 /// Backed by ML Kit GenAI's Prompt API (Gemini Nano) on Android and by
 /// Apple's Foundation Models on iOS.
 class EdgePrompt {
-  /// Creates an [EdgePrompt] instance.
-  ///
-  /// Pass [useMemory] as true to have [generateContent] remember (and
-  /// build on) prior turns; use [resetConversation] to start over. By
-  /// default, calls are stateless. Each instance keeps its own isolated
-  /// conversation.
-  ///
-  /// Pass [tools] to let the model call back into the app while
-  /// generating. Tools are fixed per instance (not per call) because iOS
-  /// binds them to the native session that carries the conversation.
-  EdgePrompt({
-    this.useMemory = false,
-    this.tools = const [],
-    this.systemInstructions,
-  }) : _sessionId = 'prompt-${_nextSessionId++}';
+  /// Each generation is independent. Tools require native function calling.
+  EdgePrompt({this.tools = const [], this.systemInstructions})
+    : _sessionId = 'prompt-${_nextSessionId++}';
 
   /// Backs the per-instance session ids; a simple incrementing counter is
   /// enough because ids only need to be unique within this app process.
   static int _nextSessionId = 0;
 
-  /// Identifies this instance's conversation on the platform side.
+  /// Identifies this instance's request on the platform side.
   final String _sessionId;
-
-  /// Whether [generateContent] remembers prior turns. See [resetConversation].
-  final bool useMemory;
 
   /// Instructions fixed when creating this prompt, including across turns.
   final String? systemInstructions;
@@ -80,12 +65,8 @@ class EdgePrompt {
       await requireAvailable(EdgeFeature.thinkingMode);
     }
     final instructions = systemInstructions ?? options?.systemInstructions;
-    if (useMemory &&
-        options?.systemInstructions != null &&
-        options?.systemInstructions != systemInstructions) {
-      throw ArgumentError(
-        'Set systemInstructions on the prompt when using memory.',
-      );
+    if (tools.isNotEmpty) {
+      await requireAvailable(EdgeFeature.nativeFunctionCalling);
     }
     if (instructions != null) {
       await requireAvailable(EdgeFeature.systemInstructions);
@@ -103,7 +84,6 @@ class EdgePrompt {
       _sessionId,
       prompt,
       options: options,
-      useMemory: useMemory,
       image: image,
       tools: tools,
     );
@@ -115,39 +95,7 @@ class EdgePrompt {
     return EdgePlatform.instance.getContextSize();
   }
 
-  void _requireMemory() {
-    if (!useMemory) throw StateError('Create the prompt with useMemory: true.');
-  }
-
-  /// Export an opaque, platform-specific snapshot. Store it privately.
-  Future<Uint8List> saveConversation() async {
-    _requireMemory();
-    return EdgePlatform.instance.saveConversation(_sessionId);
-  }
-
-  /// Restore a trusted snapshot with the same tools and system instructions.
-  Future<void> restoreConversation(Uint8List snapshot) async {
-    _requireMemory();
-    if (snapshot.isEmpty) throw ArgumentError('Empty conversation snapshot.');
-    await EdgePlatform.instance.restoreConversation(_sessionId, snapshot);
-  }
-
-  /// Reduce older messages while retaining recent conversation context.
-  Future<void> compactHistory() async {
-    _requireMemory();
-    await requireAvailable(EdgeFeature.prompt);
-    await EdgePlatform.instance.compactHistory(_sessionId);
-  }
-
-  /// Clears this instance's remembered conversation history so the next
-  /// [generateContent] call starts a fresh conversation.
-  ///
-  /// On platforms without conversation memory, this is a no-op.
-  Future<void> resetConversation() {
-    return EdgePlatform.instance.resetConversation(_sessionId);
-  }
-
-  /// Stops the active response without clearing this instance's memory.
+  /// Stops the active response.
   Future<void> stop() {
     return EdgePlatform.instance.stopGeneration(_sessionId);
   }

@@ -159,17 +159,15 @@ class EdgeToolParameter {
 }
 
 /// A tool (function) the on-device model may call while generating a
-/// response to an `EdgePrompt.generateContent` call.
+/// response to an `EdgeAgent` or `EdgePrompt` request.
 ///
 /// The [name], [description], and [parameters] are shown to the model so it
 /// knows when and how to call the tool; [onCall] is the Dart implementation
 /// that runs when it does.
 ///
-/// Apple uses Foundation Models' native tools. Android selects native
-/// function calling, structured output or a validated text fallback
-/// based on the device's capabilities.
-/// Android executes at most one tool per request and returns its result
-/// directly, without another model generation.
+/// Apple uses native tools. Android Prompt requires native function calling.
+/// Android Agent uses AppFunctions on native sessions and validated tool
+/// decisions on managed sessions.
 class EdgeTool {
   EdgeTool({
     required this.name,
@@ -188,8 +186,7 @@ class EdgeTool {
   final List<EdgeToolParameter> parameters;
 
   /// Runs the tool with the [arguments] the model provided (decoded from
-  /// JSON). Android returns the result text directly; iOS passes it back
-  /// to the model to continue generating.
+  /// JSON). Only expose operations safe to execute automatically.
   final Future<String> Function(Map<String, Object?> arguments) onCall;
 
   /// This tool's arguments as one JSON Schema object: each parameter is a
