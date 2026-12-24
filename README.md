@@ -175,7 +175,7 @@ if (await decisions.checkAvailability() == EdgeGenAIAvailability.available) {
   in the Android host. Check `EdgeGenAIAppFunctions().checkAvailability()`,
   discover names with `discover()` and explicitly pass allowed names to
   `EdgeGenAIAgent(appFunctions: names, instructions: ...)`. The default list is empty.
-  Allow only actions safe to run automatically. The example exposes a read-only date function.
+  Allow only actions safe to run automatically. The example exposes read-only date and simulated weather functions.
 - `EdgeGenAISpeechRecognizer(locale: 'en-US').transcribe(pcm)` returns text and
   word start times in milliseconds. `EdgeGenAISpeechTranslator(source: 'en-US',
   target: 'es-ES').translate(pcm)` returns translated text. Both accept raw

@@ -15,6 +15,18 @@ import java.time.LocalDate
     appFunctionXmlFileName = "demo_app_functions",
 )
 abstract class DemoTools : AppFunctionService() {
+    /**
+     * Returns simulated weather for a city.
+     * @param city City name.
+     */
+    @OptIn(ExperimentalAppFunctionsApi::class)
+    @AppFunctionDeclaration(isDescribedByKDoc = true)
+    @AppFunctionAccessLevel(
+        level = AppFunctionMetadata.ACCESS_LEVEL_SELF,
+        isCompatEnforcementEnabled = true,
+    )
+    suspend fun getWeather(city: String): String = WeatherBridge.lookup(city)
+
     /** Returns today's local calendar date in ISO format. */
     @OptIn(ExperimentalAppFunctionsApi::class)
     @AppFunctionDeclaration(isDescribedByKDoc = true)

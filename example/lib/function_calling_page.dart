@@ -4,6 +4,8 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:edge_gen_ai/edge_gen_ai.dart';
 import 'package:flutter/material.dart';
 
+import 'weather_tool.dart';
+
 /// Demonstrates theme-changing tools with no, optional, and explicit arguments.
 class FunctionCallingPage extends StatefulWidget {
   const FunctionCallingPage({super.key, required this.onThemeChanged});
@@ -18,6 +20,7 @@ class FunctionCallingPage extends StatefulWidget {
 class _FunctionCallingPageState extends State<FunctionCallingPage>
     with AutomaticKeepAliveClientMixin {
   static const _examples = <({String name, String prompt})>[
+    (name: 'getWeather', prompt: 'What is the weather in London?'),
     (name: 'toggle_theme', prompt: 'Toggle the app theme.'),
     (name: 'set_theme', prompt: 'Use dark mode with a red accent.'),
     (name: 'get_current_time', prompt: 'What time is it?'),
@@ -40,6 +43,7 @@ class _FunctionCallingPageState extends State<FunctionCallingPage>
 
   late final EdgeGenAIPrompt _prompt = EdgeGenAIPrompt(
     tools: [
+      weatherTool(),
       EdgeGenAITool(
         name: 'toggle_theme',
         description: 'Toggles between the light and dark app themes.',
